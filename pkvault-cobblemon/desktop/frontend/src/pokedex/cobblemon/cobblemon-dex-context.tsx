@@ -3,7 +3,7 @@ import { customInstance, type ResponseBack } from '../../data/mutator/custom-ins
 import { parseRegistrySnapshot } from './registry-snapshot';
 import { groupCobblemonDex } from './group-cobblemon-dex';
 
-import { Context, type Link, type Snapshot, type PcEntry, type State } from './cobblemon-dex-state';
+import { Context, type Link, type Snapshot, type PcEntry, type State, type TransferRequest, type VaultEntry } from './cobblemon-dex-state';
 
 function pngUrl(value: unknown): string | undefined {
     // Accept only PNG data from the local game; no arbitrary remote image URLs.
@@ -19,7 +19,10 @@ function parseSnapshot(raw: string): Snapshot {
     const counts = new Map<string, number>();
     const uuids = new Set<string>();
     const entries: PcEntry[] = [];
+    const boxes: Snapshot['boxes'] = [];
     for (const box of data.boxes) {
+        if (!Number.isSafeInteger(box.index) || box.index < 0 || boxes.some(b => b.index === box.index)) throw new Error('Invalid PC box');
+        boxes.push({index:box.index,name:typeof box.name === 'string' ? box.name : `Box ${box.index+1}`});
         if (!Array.isArray(box.slots)) throw new Error('Invalid PC box');
         for (const slot of box.slots) {
             if (typeof slot.id !== 'string' || typeof slot.speciesId !== 'string' || uuids.has(slot.id))
@@ -39,7 +42,14 @@ function parseSnapshot(raw: string): Snapshot {
         if (typeof icon?.id === 'string' && url && Number.isSafeInteger(icon.pixels) && icon.pixels >= 16 && icon.pixels <= 512)
             icons.set(icon.id, { url, pixels: icon.pixels });
     }
-    return { entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    const vault: VaultEntry[] = [];
+    if (Array.isArray(data.vault)) for (const item of data.vault) {
+        if (typeof item.id !== 'string' || uuids.has(item.id) || !Number.isSafeInteger(item.sourceBox) || !Number.isSafeInteger(item.sourceSlot))
+            throw new Error('Invalid or conflicting custody record');
+        uuids.add(item.id);
+        vault.push({ id:item.id,sourceBox:item.sourceBox,sourceSlot:item.sourceSlot });
+    }
+    return { vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -86,5 +96,12 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
         void poll();
         return () => { active = false; controller.abort(); if (timer) clearTimeout(timer); };
     }, [link]);
-    return <Context.Provider value={{ snapshot, error, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
+    const transfer = async (request: TransferRequest) => {
+        if (!link) throw new Error('Not linked');
+        const response = await customInstance<ResponseBack<string>>('/api/cobblemon/transfer', {
+            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...link,...request}),
+        });
+        return response.data;
+    };
+    return <Context.Provider value={{ snapshot, transfer, error, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
 };

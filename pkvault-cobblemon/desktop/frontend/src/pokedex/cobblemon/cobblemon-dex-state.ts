@@ -3,10 +3,13 @@ import type { RegistrySpecies } from './registry-snapshot';
 import type { DexGroup } from './group-cobblemon-dex';
 export type Link = { port: number; token: string };
 export type PcEntry = { id: string; speciesId: string; box: number; slot: number; form?: string; gender?: string; shiny?: boolean; level?: number; iconKey?: string };
-export type Snapshot = { entries: PcEntry[]; groups: DexGroup[]; species: RegistrySpecies[]; counts: ReadonlyMap<string, number>; grassBlockIconUrl?: string; icons: ReadonlyMap<string, { url: string; pixels: number }> };
+export type VaultEntry = { id: string; sourceBox: number; sourceSlot: number };
+export type TransferRequest = { transaction: string; direction: 'DEPOSIT' | 'WITHDRAW'; pokemon: string; box: number; slot: number };
+export type Snapshot = { vault: VaultEntry[]; boxes: {index: number; name: string}[]; transfersEnabled: boolean; transferProblem?: string; entries: PcEntry[]; groups: DexGroup[]; species: RegistrySpecies[]; counts: ReadonlyMap<string, number>; grassBlockIconUrl?: string; icons: ReadonlyMap<string, { url: string; pixels: number }> };
 export type State = {
     snapshot?: Snapshot;
     error?: string;
+    transfer: (request: TransferRequest) => Promise<string>;
     linking: boolean;
     linked: boolean;
     connect: (port: string, token: string) => void;

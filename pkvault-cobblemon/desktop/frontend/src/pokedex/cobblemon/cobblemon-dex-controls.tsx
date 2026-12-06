@@ -3,6 +3,7 @@ import { Alert, PasswordInput, Select, Stack, Text, TextInput } from '@mantine/c
 import { Route } from '../../routes/pokedex';
 import { UIButton } from '../../ui/form/button/ui-button';
 import { FilterDexToggle } from '../filters/components/filter-dex-toggle';
+import { CobblemonTransferPanel } from './cobblemon-transfer-panel';
 import { useCobblemonDex } from './cobblemon-dex-state';
 
 export const CobblemonModeToggle: React.FC = () => {
@@ -31,6 +32,7 @@ export const CobblemonConnectionControls: React.FC = () => {
         {linked ? <UIButton name='cobblemon-unlink' controlLabel='Disconnect' variant='default' onClick={disconnect}>Disconnect</UIButton> :
             <UIButton name='cobblemon-link' controlLabel='Connect' loading={linking} onClick={() => { connect(port,token); setToken(''); }}>Connect</UIButton>}
         {snapshot && <Alert color='green'>Local PC connection active</Alert>}
+        {linked && <CobblemonTransferPanel />}
         {error && <Text size='xs' c='red'>{error}</Text>}
     </Stack>;
 };
