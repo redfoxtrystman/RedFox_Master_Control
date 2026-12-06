@@ -1,1 +1,22 @@
-{"schemaVersion":1,"id":"pkvaultbridge","version":"0.0.3-dev","name":"PKVault Cobblemon Bridge (read-only development)","environment":"*","entrypoints":{"main":["dev.glaziola.pkvault.fabric.PKVaultBridge"]},"depends":{"fabricloader":">=0.17.2","fabric-api":"*","minecraft":"1.21.1","java":">=21","cobblemon":"1.8.4"}}
+{
+  "schemaVersion": 1,
+  "id": "pkvaultbridge",
+  "version": "0.0.3-dev",
+  "name": "PKVault Cobblemon Bridge (read-only development)",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.glaziola.pkvault.fabric.PKVaultBridge"
+    ],
+    "client": [
+      "dev.glaziola.pkvault.fabric.NativeIconEntrypoint"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.17.2",
+    "fabric-api": "*",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "cobblemon": "1.8.4"
+  }
+}
