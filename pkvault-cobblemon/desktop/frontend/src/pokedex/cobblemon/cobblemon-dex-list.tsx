@@ -2,10 +2,10 @@ import React from 'react';
 import { Alert, Badge, Card, Group, Stack, Text, Title } from '@mantine/core';
 import { useCobblemonDex } from './cobblemon-dex-context';
 import { CobblemonDexIcon } from './cobblemon-dex-icon';
-import { Route } from '../../../routes/pokedex';
-import { UIPokedexMain } from '../../../ui/pokedex/main/ui-pokedex-main';
-import { UIPokedexMainSection } from '../../../ui/pokedex/main/section/ui-pokedex-main-section';
-import { UIPokedexItemRaw } from '../../../ui/pokedex/pokedex-item/ui-pokedex-item-raw';
+import { Route } from '../../routes/pokedex';
+import { UIPokedexMain } from '../../ui/pokedex/main/ui-pokedex-main';
+import { UIPokedexMainSection } from '../../ui/pokedex/main/section/ui-pokedex-main-section';
+import { UIPokedexItemRaw } from '../../ui/pokedex/pokedex-item/ui-pokedex-item-raw';
 
 export const CobblemonDexList: React.FC = () => {
     const { snapshot, error, search, generation } = useCobblemonDex();

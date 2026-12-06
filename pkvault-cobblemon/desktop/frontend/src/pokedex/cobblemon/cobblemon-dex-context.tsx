@@ -1,5 +1,5 @@
 import React from 'react';
-import { customInstance, type ResponseBack } from '../../../data/mutator/custom-instance';
+import { customInstance, type ResponseBack } from '../../data/mutator/custom-instance';
 import { parseRegistrySnapshot, type RegistrySpecies } from './registry-snapshot';
 import { groupCobblemonDex, type DexGroup } from './group-cobblemon-dex';
 

@@ -1,7 +1,7 @@
 import React, { startTransition } from 'react';
 import { Alert, PasswordInput, Select, Stack, Text, TextInput } from '@mantine/core';
-import { Route } from '../../../routes/pokedex';
-import { UIButton } from '../../../ui/form/button/ui-button';
+import { Route } from '../../routes/pokedex';
+import { UIButton } from '../../ui/form/button/ui-button';
 import { FilterDexToggle } from '../filters/components/filter-dex-toggle';
 import { useCobblemonDex } from './cobblemon-dex-context';
 
