@@ -1,28 +1,9 @@
 import React from 'react';
 import { customInstance, type ResponseBack } from '../../data/mutator/custom-instance';
-import { parseRegistrySnapshot, type RegistrySpecies } from './registry-snapshot';
-import { groupCobblemonDex, type DexGroup } from './group-cobblemon-dex';
+import { parseRegistrySnapshot } from './registry-snapshot';
+import { groupCobblemonDex } from './group-cobblemon-dex';
 
-type Link = { port: number; token: string };
-type Snapshot = { groups: DexGroup[]; species: RegistrySpecies[]; counts: ReadonlyMap<string, number>; grassBlockIconUrl?: string; icons: ReadonlyMap<string, { url: string; pixels: number }> };
-type State = {
-    snapshot?: Snapshot;
-    error?: string;
-    linking: boolean;
-    linked: boolean;
-    connect: (port: string, token: string) => void;
-    disconnect: () => void;
-    search: string;
-    setSearch: (value: string) => void;
-    generation: string;
-    setGeneration: (value: string) => void;
-};
-const Context = React.createContext<State | undefined>(undefined);
-export const useCobblemonDex = () => {
-    const state = React.useContext(Context);
-    if (!state) throw new Error('Cobblemon dex provider missing');
-    return state;
-};
+import { Context, type Link, type Snapshot } from './cobblemon-dex-state';
 
 function pngUrl(value: unknown): string | undefined {
     // Accept only PNG data from the local game; no arbitrary remote image URLs.

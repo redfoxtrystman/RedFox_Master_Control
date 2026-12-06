@@ -3,7 +3,7 @@ import { Alert, PasswordInput, Select, Stack, Text, TextInput } from '@mantine/c
 import { Route } from '../../routes/pokedex';
 import { UIButton } from '../../ui/form/button/ui-button';
 import { FilterDexToggle } from '../filters/components/filter-dex-toggle';
-import { useCobblemonDex } from './cobblemon-dex-context';
+import { useCobblemonDex } from './cobblemon-dex-state';
 
 export const CobblemonModeToggle: React.FC = () => {
     const mode = Route.useSearch({ select: s => s.dexMode ?? 'standard' });

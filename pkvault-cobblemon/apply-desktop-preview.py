@@ -46,3 +46,19 @@ edit('frontend/src/ui/pokedex/pokedex-item/ui-pokedex-item-raw.tsx',"""         
                     #{species}
                 </Box>}""")
 print('Applied local Cobblemon read-only desktop integration; no transfer mutation endpoints.')
+
+# Keep the exported page wrapper and its render component in separate modules
+# so React Fast Refresh retains the normal PKVault development semantics.
+page=root/'frontend/src/pages/pokedex.tsx'
+s=page.read_text()
+wrapper="export const PokedexPage: React.FC = withErrorCatcher('default', () => <CobblemonDexProvider><Content /></CobblemonDexProvider>);"
+if s.count(wrapper)!=1: raise RuntimeError('Unexpected Pokédex wrapper')
+content=s.replace(wrapper,'').replace("import { withErrorCatcher } from '../error/with-error-catcher';\n",'').replace("import { CobblemonDexProvider } from '../pokedex/cobblemon/cobblemon-dex-context';\n",'').replace('const Content: React.FC =','export const CobblemonPokedexContent: React.FC =')
+(page.parent/'pokedex-content.tsx').write_text(content)
+page.write_text("""import React from 'react';
+import { withErrorCatcher } from '../error/with-error-catcher';
+import { CobblemonDexProvider } from '../pokedex/cobblemon/cobblemon-dex-context';
+import { CobblemonPokedexContent } from './pokedex-content';
+
+export const PokedexPage: React.FC = withErrorCatcher('default', () => <CobblemonDexProvider><CobblemonPokedexContent /></CobblemonDexProvider>);
+""")

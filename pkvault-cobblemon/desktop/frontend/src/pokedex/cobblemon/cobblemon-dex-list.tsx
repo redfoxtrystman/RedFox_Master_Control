@@ -1,6 +1,6 @@
 import React from 'react';
 import { Alert, Badge, Card, Group, Stack, Text, Title } from '@mantine/core';
-import { useCobblemonDex } from './cobblemon-dex-context';
+import { useCobblemonDex } from './cobblemon-dex-state';
 import { CobblemonDexIcon } from './cobblemon-dex-icon';
 import { Route } from '../../routes/pokedex';
 import { UIPokedexMain } from '../../ui/pokedex/main/ui-pokedex-main';

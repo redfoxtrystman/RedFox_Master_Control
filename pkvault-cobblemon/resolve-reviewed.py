@@ -177,3 +177,22 @@ def move_guard(s):
     new="                        if (sourceContainer.type === 'bank' || typeof sourceContainer.boxId !== 'string' || typeof target.targetContainer.boxId !== 'string')\n                            throw new Error('Invalid inventory destination');"
     return once(s,old,new)
 amend('frontend/src/storage/move/move-select-impl-provider.tsx',move_guard)
+
+# The upstream inventory move action now shares the existing custom MOVE_ITEM
+# color. Keep the first case (its original color) and remove only the duplicate.
+def deduplicate_move_item_color(s):
+    pattern=r'(?m)^\s*case DataActionType\.MOVE_ITEM:\s*\n'
+    hits=list(re.finditer(pattern,s))
+    if len(hits)!=2: raise RuntimeError(f'Expected two MOVE_ITEM color cases, got {len(hits)}')
+    second=hits[1]
+    # A case with its own statement cannot be removed safely without review.
+    following=s[second.end():].lstrip()
+    if not following.startswith('case ') and not following.startswith('return '): raise RuntimeError('Unexpected move color case body')
+    if following.startswith('return '):
+        tail=re.match(r"[ \t]*return '[^']+';\n",s[second.end():])
+        if not tail: raise RuntimeError('Unexpected move color return')
+        previous=s[:second.start()].rstrip()
+        if previous.endswith(':'): return s[:second.start()]+s[second.end():]
+        return s[:second.start()]+s[second.end()+tail.end():]
+    return s[:second.start()]+s[second.end():]
+amend('frontend/src/ui/actions-panel/utils/get-action-color.ts',deduplicate_move_item_color)
