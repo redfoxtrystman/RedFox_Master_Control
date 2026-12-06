@@ -188,8 +188,8 @@ internal static class CobblemonWorldReader
                 case 8:return JsonValue.Create(Str());
                 case 9:{int tag=Byte(),n=Length();var a=new JsonArray();for(int i=0;i<n;i++)a.Add(Value(tag,depth+1));return a;}
                 case 10:{var o=new JsonObject();int tag;while((tag=Byte())!=0){var k=Str();if(o.ContainsKey(k))throw new InvalidDataException("Duplicate NBT key.");o[k]=Value(tag,depth+1);}return o;}
-                case 11:{int n=Length();var a=new JsonArray();for(int i=0;i<n;i++)a.Add(Int());return a;}
-                case 12:{int n=Length();var a=new JsonArray();for(int i=0;i<n;i++)a.Add(Long());return a;}
+                case 11:{int n=Length();var a=new JsonArray();for(int i=0;i<n;i++)a.Add(JsonValue.Create(Int()));return a;}
+                case 12:{int n=Length();var a=new JsonArray();for(int i=0;i<n;i++)a.Add(JsonValue.Create(Long()));return a;}
                 default:throw new InvalidDataException("Unsupported NBT tag.");
             }
         }

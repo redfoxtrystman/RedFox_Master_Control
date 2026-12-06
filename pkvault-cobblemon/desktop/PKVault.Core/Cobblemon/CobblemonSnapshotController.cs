@@ -87,7 +87,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
                 foreach(var candidate in candidates)
                 {
                     if((File.GetAttributes(candidate)&FileAttributes.ReparsePoint)!=0||!File.Exists(Path.Combine(candidate,"level.dat"))||!seen.Add(candidate))continue;
-                    worlds.Add(candidate);
+                    worlds.Add(JsonValue.Create(candidate));
                     if(worlds.Count>=512)return worlds;
                 }
             }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
