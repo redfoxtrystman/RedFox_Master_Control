@@ -60,10 +60,10 @@ public final class MinecraftPcBridge {
             JsonArray forms = new JsonArray();
             var allForms = new java.util.ArrayList<>(species.getForms());
             if (!allForms.contains(species.getStandardForm())) allForms.add(0, species.getStandardForm());
-            if(species.getImplemented()) ICONS.request(worldSession,species.getResourceIdentifier().toString(),species.getResourceIdentifier().toString(),species.getStandardForm().getAspects());
+            if(species.getImplemented()) ICONS.request(worldSession,species.getResourceIdentifier().toString(),species.getResourceIdentifier().toString(),java.util.Set.copyOf(species.getStandardForm().getAspects()));
             int formIndex=0;
             for (var form : allForms) {
-                if(species.getImplemented()) ICONS.request(worldSession,species.getResourceIdentifier()+":"+formIndex+":",species.getResourceIdentifier().toString(),form.getAspects());
+                if(species.getImplemented()) ICONS.request(worldSession,species.getResourceIdentifier()+":"+formIndex+":",species.getResourceIdentifier().toString(),java.util.Set.copyOf(form.getAspects()));
                 formIndex++;
                 JsonObject f = new JsonObject();
                 f.addProperty("name", form.getName());
