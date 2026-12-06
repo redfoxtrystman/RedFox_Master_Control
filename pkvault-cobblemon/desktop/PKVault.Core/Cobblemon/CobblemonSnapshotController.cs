@@ -8,6 +8,7 @@ namespace PKVault.Core;
 
 public record CobblemonSnapshotRequest(int Port, string Token);
 public record CobblemonWorldRequest(string WorldPath);
+public record CobblemonOfflineMoveRequest(string WorldPath, Guid Player, Guid Pokemon, int SourceBox, int SourceSlot, int TargetBox, int TargetSlot);
 
 public record CobblemonTransferRequest(int Port, string Token, Guid Transaction, string Direction, Guid Pokemon, int Box, int Slot);
 
@@ -42,6 +43,14 @@ public sealed class CobblemonSnapshotController
         using var client = new LocalPcClient(new Uri($"http://127.0.0.1:{request.Port}/v1/pc"), request.Token);
         var payload = await client.ReadPcAsync();
         return await AddCanonical(JsonNode.Parse(payload.GetRawText())!.AsObject());
+    }
+
+    [HttpPost("offline-move")]
+    public async Task<string> OfflineMove(CobblemonOfflineMoveRequest request)
+    {
+        if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
+        await CobblemonOfflineMove.Move(request.WorldPath, request.Player, request.Pokemon, request.SourceBox, request.SourceSlot, request.TargetBox, request.TargetSlot);
+        return await AddCanonical(await CobblemonWorldReader.Read(request.WorldPath));
     }
 
     [HttpPost("world")]

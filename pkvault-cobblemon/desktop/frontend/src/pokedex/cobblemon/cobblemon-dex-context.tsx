@@ -49,7 +49,7 @@ function parseSnapshot(raw: string): Snapshot {
         uuids.add(item.id);
         vault.push({ id:item.id,sourceBox:item.sourceBox,sourceSlot:item.sourceSlot });
     }
-    return { worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    return { playerId:typeof data.playerId==='string'?data.playerId:'', worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -94,6 +94,14 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
         void poll();
         return () => { active = false; controller.abort(); if (timer) clearTimeout(timer); };
     }, [link]);
+    const moveOffline = async (pokemon: PcEntry, box: number, slot: number) => {
+        if (!link || !snapshot || snapshot.worldLive) throw new Error('Close Minecraft before editing its saved PC.');
+        const response = await customInstance<ResponseBack<string>>('/api/cobblemon/offline-move', {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({worldPath:link.worldPath,player:snapshot.playerId,pokemon:pokemon.id,sourceBox:pokemon.box,sourceSlot:pokemon.slot,targetBox:box,targetSlot:slot}),
+        });
+        setSnapshot(parseSnapshot(response.data));
+    };
     const transfer = async (_request: TransferRequest): Promise<string> => { throw new Error('World-folder writes are not yet enabled.'); };
-    return <Context.Provider value={{ snapshot, transfer, error, worldPath:link?.worldPath, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
+    return <Context.Provider value={{ snapshot, moveOffline, transfer, error, worldPath:link?.worldPath, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
 };
