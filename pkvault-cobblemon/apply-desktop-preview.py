@@ -119,7 +119,8 @@ swap("    const onChange = (id: string) => {","""    const onChange = (id: strin
             return;
         }
         """)
-swap("                    storages: setStorage(search.storages, { saveId }),", "                    ...(storageIndex===0?{nativeWorldLeft:undefined}:{nativeWorldRight:undefined}),\\n                    storages: setStorage(search.storages, { saveId }),".replace('\\\\n','\\n'))
+swap("                    storages: setStorage(search.storages, { saveId }),", """                    ...(storageIndex===0?{nativeWorldLeft:undefined}:{nativeWorldRight:undefined}),
+                    storages: setStorage(search.storages, { saveId }),""")
 swap("            ...saveInfos.map", r"""            ...worlds.map((path): UIGameData=>({id:'minecraft:'+path,imgSrc:snapshot?.grassBlockIconUrl??'',label:path.split(/[\\/]/).filter(Boolean).pop()??path})),
             ...saveInfos.map""")
 # Keep the original fork's Trading and other conditional branches exactly
