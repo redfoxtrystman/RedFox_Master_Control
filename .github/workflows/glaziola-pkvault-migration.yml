@@ -586,6 +586,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Port existing inventory performance fix
+        run: |
+          python3 pkvault-cobblemon/port-inventory-performance.py --self-test
+          python3 pkvault-cobblemon/port-inventory-performance.py pkvault-src
+          git -C pkvault-src diff --check
+
       - name: Compile migrated PKHeX and PKVault Core
         run: |
           set -euo pipefail
