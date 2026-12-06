@@ -155,7 +155,7 @@ internal static class CobblemonOfflineBank
                         var root=JsonNode.Parse(beforePc)!.AsObject();var b=root["Box"+box]!.AsObject();
                         var mon=b["Slot"+slot]!.AsObject();
                         if(!CobblemonOfflineMove.Matches(mon["UUID"],pokemon))throw new InvalidOperationException("Source UUID changed.");
-                        payload=Encoding.UTF8.GetBytes(mon.ToJsonString());b.Remove("Slot"+slot);afterPc=Encoding.UTF8.GetBytes(root.ToJsonString());
+                        payload=Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(mon));b.Remove("Slot"+slot);afterPc=Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(root));
                     }
                     var entry=source.DeepClone().AsObject();entry.Remove("native");entry.Remove("index");
                     entry["sourceBox"]=box;entry["sourceSlot"]=slot;entry["format"]=format;entry["payload"]=Convert.ToBase64String(payload);
@@ -172,11 +172,11 @@ internal static class CobblemonOfflineBank
                         var root=JsonNode.Parse(beforePc)!.AsObject();var b=root["Box"+box]!.AsObject();
                         if(b.ContainsKey("Slot"+slot))throw new InvalidOperationException("Target slot occupied.");
                         var mon=JsonNode.Parse(payload)!.AsObject();if(!CobblemonOfflineMove.Matches(mon["UUID"],pokemon))throw new InvalidDataException("Stored UUID changed.");
-                        b["Slot"+slot]=mon;afterPc=Encoding.UTF8.GetBytes(root.ToJsonString());
+                        b["Slot"+slot]=mon;afterPc=Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(root));
                     }
                     vault.Remove(stored);
                 }
-                byte[] afterBank=Encoding.UTF8.GetBytes(vault.ToJsonString());
+                byte[] afterBank=Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(vault));
                 if(afterBank.Length>MaxBank/2)throw new InvalidOperationException("Native bank exceeds the transaction size limit.");
                 var verify=await CobblemonOfflineMove.ReadBounded(pc);
                 if(Digest(verify)!=Digest(beforePc))throw new InvalidOperationException("PC changed during transfer.");
@@ -184,7 +184,7 @@ internal static class CobblemonOfflineBank
                 await CobblemonOfflineMove.WriteDurable(backup,beforePc);
                 await CobblemonOfflineMove.WriteDurable(Path.Combine(folder,"vault-before-"+Guid.NewGuid().ToString("N")+".bak"),beforeBank);
                 var journal=new JsonObject{["pcBefore"]=Digest(beforePc),["pcAfter"]=Digest(afterPc),["bankBefore"]=Digest(beforeBank),["bankAfter"]=Digest(afterBank),["nextBank"]=Convert.ToBase64String(afterBank),["backup"]=backup};
-                await Replace(Path.Combine(folder,"pending.json"),Encoding.UTF8.GetBytes(journal.ToJsonString()));
+                await Replace(Path.Combine(folder,"pending.json"),Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(journal)));
                 await Replace(pc,afterPc);
                 // Keep Cobblemon's automatic fallback consistent with the new PC.
                 await Replace(pc+".old",afterPc);

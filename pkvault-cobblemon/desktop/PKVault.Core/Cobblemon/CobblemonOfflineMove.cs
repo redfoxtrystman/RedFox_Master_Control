@@ -95,7 +95,7 @@ internal static class CobblemonOfflineMove
             throw new InvalidOperationException("Source Pokémon changed; reload your PC.");
         if(target.ContainsKey(targetKey))throw new InvalidOperationException("Target slot is occupied.");
         source.Remove(sourceKey);target[targetKey]=mon;
-        return Encoding.UTF8.GetBytes(root.ToJsonString());
+        return Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(root));
     }
 
     internal static bool Matches(JsonNode? value,Guid uuid)

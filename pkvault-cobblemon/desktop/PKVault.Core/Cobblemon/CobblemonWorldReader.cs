@@ -2,18 +2,32 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace PKVault.Core.Cobblemon;
 
 /// <summary>Direct read-only stock Cobblemon PC folder reader. Never writes native files.</summary>
+[JsonSerializable(typeof(int))]
+[JsonSerializable(typeof(long))]
+[JsonSerializable(typeof(float))]
+[JsonSerializable(typeof(double))]
+[JsonSerializable(typeof(bool))]
+[JsonSerializable(typeof(string))]
+[JsonSerializable(typeof(JsonNode))]
+[JsonSerializable(typeof(JsonObject))]
+[JsonSerializable(typeof(JsonArray))]
+internal partial class CobblemonJsonContext : JsonSerializerContext { }
+
 internal static class CobblemonWorldReader
 {
     private const int Limit = 32 * 1024 * 1024;
+    internal static string Serialize(JsonNode node)=>node.ToJsonString(CobblemonJsonContext.Default.Options);
     public static async Task<JsonObject> Read(string path,bool ignoreLiveCache=false)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
             throw new ArgumentException("Select an absolute Minecraft world folder.");
         var world = Path.GetFullPath(path);
+        if(string.Equals(Path.GetFileName(world),"level.dat",StringComparison.OrdinalIgnoreCase))world=Path.GetDirectoryName(world)!;
         if (!File.Exists(Path.Combine(world, "level.dat")))
             throw new ArgumentException("Select the world itself (the folder containing level.dat).");
         var cachePath = Path.Combine(world, "pkvault", "snapshot.json");
@@ -23,7 +37,7 @@ internal static class CobblemonWorldReader
             cache = JsonNode.Parse(await ReadLimited(cachePath))?.AsObject();
             if (cache?["schema"]?.GetValue<int>() != 1) cache = null;
         }
-        if (!ignoreLiveCache && cache != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath) < TimeSpan.FromSeconds(12))
+        if (!ignoreLiveCache && cache != null && cache["party"] is JsonArray && DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath) < TimeSpan.FromSeconds(12))
         {
             cache["worldLive"] = true;
             cache["transfersEnabled"] = false;
@@ -88,6 +102,13 @@ internal static class CobblemonWorldReader
             }
             boxes.Add(new JsonObject { ["index"]=b, ["name"]=box["BoxName"]?.DeepClone(), ["slots"]=slots });
         }
+        // Preserve empty box descriptors, never stale cached Pokemon.
+        if(filePath==null && selected.Length==0 && cache?["boxes"] is JsonArray cachedBoxes)
+        {
+            foreach(var box in cachedBoxes)
+                if(box?["index"] is JsonValue v && v.TryGetValue<int>(out var index) && index>=0 && index<10000)
+                    boxes.Add(new JsonObject{["index"]=index,["name"]=box["name"]?.DeepClone(),["slots"]=new JsonArray()});
+        }
         var partySlots=new JsonArray();
         if(matchingParty.Length==1)
         {
@@ -104,7 +125,7 @@ internal static class CobblemonWorldReader
         }
         return new JsonObject { ["schema"]=1, ["mode"]="read-only", ["worldLive"]=false,
             ["playerId"]=owner??"", ["boxes"]=boxes, ["party"]=partySlots, ["pcAvailable"]=filePath!=null,
-            ["worldNotice"]=selected.Length>1?"Multiple PC owners found; launch the world with the bridge to identify your player.":filePath==null?"No PC data yet. This world remains available and refreshes automatically.":null,
+            ["worldNotice"]=selected.Length>1?"Multiple PC owners found; launch the world with the bridge to identify your player.":filePath==null?"PC file not created yet. Party data is still available; PC slots refresh when the game creates them.":null,
             ["speciesRegistry"]=cache?["speciesRegistry"]?.DeepClone() ?? new JsonArray(),
             ["icons"]=cache?["icons"]?.DeepClone() ?? new JsonArray(),
             ["grassBlockIconUrl"]=cache?["grassBlockIconUrl"]?.DeepClone(),

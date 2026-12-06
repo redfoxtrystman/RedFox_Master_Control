@@ -33,7 +33,7 @@ internal static class CobblemonLiveMove
             try
             {
                 using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                {await stream.WriteAsync(Encoding.UTF8.GetBytes(payload.ToJsonString()));stream.Flush(true);}
+                {await stream.WriteAsync(Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(payload)));stream.Flush(true);}
                 File.Move(temp,request,false);
             }finally{if(File.Exists(temp))File.Delete(temp);}
             var resultPath=Path.Combine(folder,"pc-move-result.json");

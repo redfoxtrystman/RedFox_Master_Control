@@ -47,8 +47,17 @@ try
     Check(empty["boxes"]!.AsArray().Count==0&&empty["pcAvailable"]!.GetValue<bool>()==false,"empty world is accessible before PC creation");
     var initialPartyRoot=Path.Combine(world,"pokemon","playerpartystore");Directory.CreateDirectory(initialPartyRoot);
     var initialParty=Path.Combine(initialPartyRoot,player+".json");
-    File.WriteAllText(initialParty,new JsonObject{["SlotCount"]=6,["Slot2"]=new JsonObject{["UUID"]=pokemon.ToString(),["Species"]="addon:unknown_mon",["Level"]=42,["Shiny"]=true}}.ToJsonString());
+    File.WriteAllText(initialParty,new JsonObject{["SlotCount"]=6,["Slot2"]=new JsonObject{["UUID"]=pokemon.ToString(),["Species"]="addon:unknown_mon",["Level"]=42,["Shiny"]=true}}.ToJsonString(CobblemonJsonContext.Default.Options));
     var partyOnly=await CobblemonWorldReader.Read(world);
+    var wire=JsonNode.Parse(CobblemonWorldReader.Serialize(partyOnly))!;
+    Check(wire["party"]![0]!["level"]!.GetValue<int>()==42,"reflection-disabled snapshot JSON serialization");
+    var legacyCache=Path.Combine(world,"pkvault");Directory.CreateDirectory(legacyCache);
+    File.WriteAllText(Path.Combine(legacyCache,"snapshot.json"),"""{"schema":1,"boxes":[{"index":0,"name":null,"slots":[]}],"speciesRegistry":[],"icons":[]}""");
+    var legacy=await CobblemonWorldReader.Read(world);
+    Check(legacy["boxes"]!.AsArray().Count==1&&legacy["party"]!.AsArray().Count==1,"legacy bridge snapshot and native party combine");
+    var levelPath=await CobblemonWorldReader.Read(Path.Combine(world,"level.dat"));
+    Check(levelPath["party"]!.AsArray().Count==1,"level.dat resolves to world root");
+    Directory.Delete(legacyCache,true);
     Check(partyOnly["boxes"]!.AsArray().Count==0&&partyOnly["party"]!.AsArray()[0]!["index"]!.GetValue<int>()==2&&partyOnly["playerId"]!.GetValue<string>()==player.ToString(),"party visible without PC data");
     File.Delete(initialParty);
     var pc=Path.Combine(pcRoot,player+".dat");File.WriteAllBytes(pc,compressed);

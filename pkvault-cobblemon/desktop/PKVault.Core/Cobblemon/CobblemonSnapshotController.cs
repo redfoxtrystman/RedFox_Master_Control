@@ -68,7 +68,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
     public string Worlds()
     {
         if (!DesktopEnabled) return "[]";
-        return DiscoverWorlds(settingsService.GetSettings().SettingsMutable.SAVE_GLOBS).ToJsonString();
+        return CobblemonWorldReader.Serialize(DiscoverWorlds(settingsService.GetSettings().SettingsMutable.SAVE_GLOBS));
     }
 
     public static JsonArray DiscoverWorlds(IEnumerable<string> globs)
@@ -81,6 +81,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
             try
             {
                 var dir=Path.TrimEndingDirectorySeparator(Path.GetFullPath(glob));
+                if(File.Exists(dir)&&string.Equals(Path.GetFileName(dir),"level.dat",StringComparison.OrdinalIgnoreCase))dir=Path.GetDirectoryName(dir)!;
                 if(!Directory.Exists(dir))continue;
                 var candidates=File.Exists(Path.Combine(dir,"level.dat"))?new[]{dir}:Directory.EnumerateDirectories(dir).Take(512);
                 foreach(var candidate in candidates)
@@ -159,6 +160,6 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
             }
         }
         // The original native snapshot is not converted to PKHeX or mutated.
-        return json.ToJsonString();
+        return CobblemonWorldReader.Serialize(json);
     }
 }
