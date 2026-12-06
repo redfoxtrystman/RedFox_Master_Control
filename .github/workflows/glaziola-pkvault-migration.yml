@@ -661,5 +661,17 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Compile preview backend
         run: dotnet build preview-src/PKVault.Core/PKVault.Core.csproj -c Release
+      - name: Generate preview API schema
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/preview-schema"
+          dotnet new console --framework net10.0 --output "$RUNNER_TEMP/preview-schema" --no-restore
+          dotnet add "$RUNNER_TEMP/preview-schema" reference "$GITHUB_WORKSPACE/preview-src/PKVault.Core/PKVault.Core.csproj"
+          cat > "$RUNNER_TEMP/preview-schema/Program.cs" <<'CS'
+          using PKVault.Core;
+          using PKVault.Core.OpenApi;
+          OpenApiGenerator.GenerateOpenApiFile(args[0], new CoreRouter().Routes);
+          CS
+          dotnet run --project "$RUNNER_TEMP/preview-schema" -- "$GITHUB_WORKSPACE/preview-src/PKVault.Core/swagger.json"
       - name: Validate preview frontend
         run: docker build preview-src --target frontend-check -t glaziola-cobblemon-preview-check

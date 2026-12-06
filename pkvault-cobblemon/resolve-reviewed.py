@@ -174,6 +174,6 @@ def move_guard(s):
     # Trading is not an inventory destination. Reject it before the inventory
     # switch, and guard the box-bearing destination rather than inventing an ID.
     old="                        if (sourceContainer.type === 'bank')\n                            throw new Error();"
-    new="                        if (sourceContainer.type === 'bank' || target.targetContainer.type === 'trade')\n                            throw new Error('Invalid inventory destination');"
+    new="                        if (sourceContainer.type === 'bank' || typeof sourceContainer.boxId !== 'string' || typeof target.targetContainer.boxId !== 'string')\n                            throw new Error('Invalid inventory destination');"
     return once(s,old,new)
 amend('frontend/src/storage/move/move-select-impl-provider.tsx',move_guard)
