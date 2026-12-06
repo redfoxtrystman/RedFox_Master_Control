@@ -1,0 +1,26 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0-only"
+[[mods]]
+modId="pkvaultbridge"
+version="0.0.3-dev"
+displayName="PKVault Cobblemon Bridge (development, read-only)"
+description='''Glaziola local PC snapshot and species registry bridge.'''
+[[dependencies.pkvaultbridge]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.268,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.pkvaultbridge]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.pkvaultbridge]]
+modId="cobblemon"
+type="required"
+versionRange="[1.8.4,1.8.5)"
+ordering="AFTER"
+side="BOTH"
