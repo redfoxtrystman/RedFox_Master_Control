@@ -592,6 +592,9 @@ jobs:
           python3 pkvault-cobblemon/port-inventory-performance.py pkvault-src
           git -C pkvault-src diff --check
 
+      - name: Apply official inventory visibility and mutation setting
+        run: python3 pkvault-cobblemon/official-inventory-toggle.py pkvault-src
+
       - name: Compile migrated PKHeX and PKVault Core
         run: |
           set -euo pipefail
