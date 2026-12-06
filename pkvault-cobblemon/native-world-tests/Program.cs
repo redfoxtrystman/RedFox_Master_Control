@@ -1,0 +1,71 @@
+using System.Buffers.Binary;
+using System.Text;
+using System.Text.Json.Nodes;
+using PKVault.Core.Cobblemon;
+
+int checks=0;
+void Check(bool success,string label){if(!success)throw new Exception(label);checks++;Console.WriteLine("PASS "+label);}
+var player=Guid.NewGuid();var pokemon=Guid.NewGuid();
+using var raw=new MemoryStream();
+void U16(int value){Span<byte>b=stackalloc byte[2];BinaryPrimitives.WriteUInt16BigEndian(b,(ushort)value);raw.Write(b);}
+void I32(int value){Span<byte>b=stackalloc byte[4];BinaryPrimitives.WriteInt32BigEndian(b,value);raw.Write(b);}
+void String(string value){var b=Encoding.UTF8.GetBytes(value);U16(b.Length);raw.Write(b);}
+void Tag(int type,string name){raw.WriteByte((byte)type);String(name);}
+Tag(10,"");
+Tag(2,"BoxCount");U16(2);
+Tag(10,"Box0");
+Tag(8,"BoxName");String("First");
+Tag(10,"Slot0");
+Tag(11,"UUID");I32(4);raw.Write(pokemon.ToByteArray(bigEndian:true));
+Tag(8,"Species");String("addon:unknown_mon");
+Tag(8,"FormId");String("custom_form");
+Tag(3,"Level");I32(42);
+Tag(1,"Shiny");raw.WriteByte(1);
+Tag(10,"AddonOpaque");Tag(7,"Bytes");I32(5);raw.Write(new byte[]{0,255,128,1,7});raw.WriteByte(0);
+raw.WriteByte(0);
+raw.WriteByte(0);
+Tag(10,"Box1");Tag(8,"BoxName");String("Second");raw.WriteByte(0);
+raw.WriteByte(0);
+var original=raw.ToArray();
+var compressed=CobblemonOfflineMove.Compress(original);
+var extracted=CobblemonOfflineMove.ExtractNbt(compressed,pokemon,0,0);
+var restored=CobblemonOfflineMove.InsertNbt(extracted.Pc,extracted.Payload,pokemon,0,0);
+Check(CobblemonOfflineMove.Decompress(restored).SequenceEqual(original),"exact raw NBT payload restored");
+var moved=CobblemonOfflineMove.MoveNbt(original,pokemon,0,0,1,29);
+var parsed=CobblemonWorldReader.ReadNative(CobblemonOfflineMove.Compress(moved),".dat");
+Check(parsed["Box0"]!["Slot0"]==null&&parsed["Box1"]!["Slot29"]!["Species"]!.GetValue<string>()=="addon:unknown_mon","cross-box move");
+Check(parsed["Box1"]!["Slot29"]!["AddonOpaque"]!["Bytes"]!.AsArray()[1]!.GetValue<int>()==-1,"unknown addon bytes retained");
+try{CobblemonOfflineMove.MoveNbt(original,Guid.NewGuid(),0,0,1,29);throw new Exception("wrong UUID accepted");}catch(InvalidOperationException){Check(true,"wrong UUID rejected");}
+try{CobblemonOfflineMove.InsertNbt(compressed,extracted.Payload,pokemon,1,29);throw new Exception("duplicate UUID accepted");}catch(InvalidOperationException){Check(true,"duplicate UUID rejected");}
+var temp=Path.Combine(Path.GetTempPath(),"pkvault-native-"+Guid.NewGuid().ToString("N"));
+try
+{
+    var world=Path.Combine(temp,"world");var storage=Path.Combine(temp,"bank");var pcRoot=Path.Combine(world,"pokemon","pcstore");
+    Directory.CreateDirectory(pcRoot);Directory.CreateDirectory(storage);
+    File.WriteAllBytes(Path.Combine(world,"level.dat"),[1]);File.WriteAllBytes(Path.Combine(world,"session.lock"),new byte[3]);
+    var pc=Path.Combine(pcRoot,player+".dat");File.WriteAllBytes(pc,compressed);
+    var snapshot=await CobblemonWorldReader.Read(world);
+    Check(snapshot["boxes"]!.AsArray()[0]!["slots"]!.AsArray().Count==1,"native PC folder read without mod");
+    await CobblemonOfflineMove.Move(world,player,pokemon,0,0,1,29);
+    snapshot=await CobblemonWorldReader.Read(world);
+    Check(snapshot["boxes"]!.AsArray()[1]!["slots"]!.AsArray()[0]!["index"]!.GetValue<int>()==29,"locked offline filesystem move");
+    Check(Directory.EnumerateFiles(pcRoot,"*.bak").Any(),"offline PC backup retained");
+    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",1,29);
+    snapshot=await CobblemonWorldReader.Read(world);
+    await CobblemonOfflineBank.Attach(snapshot,world,storage);
+    Check(snapshot["boxes"]!.AsArray()[1]!["slots"]!.AsArray().Count==0&&snapshot["nativeBank"]!.AsArray().Count==1,"deposit removes PC record and adds bank record");
+    Check(File.Exists(pc+".old")&&File.ReadAllBytes(pc+".old").SequenceEqual(File.ReadAllBytes(pc)),"native fallback matches committed PC");
+    Check(snapshot["nativeBank"]![0]!["payload"]==null,"raw custody payload stays out of frontend");
+    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"WITHDRAW",0,0);
+    snapshot=await CobblemonWorldReader.Read(world);await CobblemonOfflineBank.Attach(snapshot,world,storage);
+    Check(snapshot["nativeBank"]!.AsArray().Count==0&&snapshot["boxes"]!.AsArray()[0]!["slots"]!.AsArray().Count==1,"withdraw moves native record back");
+    Check(CobblemonOfflineMove.Decompress(File.ReadAllBytes(pc)).SequenceEqual(original),"bank round trip preserves exact NBT data");
+    // Create a party duplicate and verify that custody refuses it.
+    var partyRoot=Path.Combine(world,"pokemon","playerpartystore");Directory.CreateDirectory(partyRoot);
+    File.WriteAllBytes(Path.Combine(partyRoot,player+".dat"),compressed);
+    try{await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",0,0);throw new Exception("party duplicate accepted");}
+    catch(InvalidOperationException){Check(true,"party duplicate rejected");}
+    Check(CobblemonOfflineMove.Decompress(File.ReadAllBytes(pc)).SequenceEqual(original),"rejection leaves PC unchanged");
+}
+finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
+Console.WriteLine($"{checks} native world assertions passed");

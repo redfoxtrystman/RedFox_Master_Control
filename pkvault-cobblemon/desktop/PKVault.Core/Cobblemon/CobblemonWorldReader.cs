@@ -52,7 +52,7 @@ internal static class CobblemonWorldReader
             throw new InvalidOperationException(selected.Length == 0 ? "No stock Cobblemon PC file found in pokemon/pcstore. Open this world once with the updated bridge." : "Multiple PC files found. Open this world with the updated bridge to identify the local player's PC.");
         var filePath = selected[0];
         var bytes = await ReadLimited(filePath);
-        var pc = Path.GetExtension(filePath) == ".json" ? JsonNode.Parse(bytes)!.AsObject() : Nbt.Read(bytes);
+        var pc = ReadNative(bytes,Path.GetExtension(filePath));
         var count = pc["BoxCount"]?.GetValue<int>() ?? throw new InvalidDataException("Missing PC BoxCount.");
         if (count < 0 || count > 10000) throw new InvalidDataException("Invalid PC box count.");
         var boxes = new JsonArray();
@@ -103,6 +103,7 @@ internal static class CobblemonWorldReader
         while((n=await file.ReadAsync(buf))>0){if(ms.Length+n>Limit)throw new InvalidDataException("PC data exceeds size limit.");ms.Write(buf,0,n);}
         return ms.ToArray();
     }
+    internal static JsonObject ReadNative(byte[] data,string extension)=>extension==".json"?JsonNode.Parse(data)!.AsObject():Nbt.Read(data);
     private sealed class Nbt
     {
         private readonly Stream stream; private int remaining=Limit; private int nodes=0;

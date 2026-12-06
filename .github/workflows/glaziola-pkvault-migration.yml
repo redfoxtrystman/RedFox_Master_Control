@@ -752,3 +752,17 @@ jobs:
           gradle-version: '8.14.3'
       - name: Compile Fabric bridge against mapped game dependencies
         run: gradle -p pkvault-cobblemon/bridge compileJava --stacktrace
+
+  native-world-check:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate native PC files, backups and bank round trips
+        run: dotnet run --project pkvault-cobblemon/native-world-tests/NativeWorldTests.csproj -c Release

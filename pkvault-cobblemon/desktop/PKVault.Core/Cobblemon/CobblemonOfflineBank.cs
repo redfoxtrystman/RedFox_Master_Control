@@ -42,6 +42,29 @@ internal static class CobblemonOfflineBank
             if((dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Linked PC directories are not supported.");
         return files[0];
     }
+    private static int CountPokemonUuid(JsonNode? node,Guid id)
+    {
+        if(node is JsonObject obj)
+            return (obj.ContainsKey("Species")&&CobblemonOfflineMove.Matches(obj["UUID"],id)?1:0)+obj.Sum(x=>CountPokemonUuid(x.Value,id));
+        if(node is JsonArray array)return array.Sum(x=>CountPokemonUuid(x,id));
+        return 0;
+    }
+    private static async Task EnsureNoPartyDuplicate(string world,Guid player,Guid pokemon)
+    {
+        string id=player.ToString("D");
+        foreach(var name in new[]{"playerpartystore","partystore"})
+        {
+            var folder=Path.Combine(world,"pokemon",name);
+            foreach(var extension in new[]{".dat",".json"})
+            foreach(var file in new[]{Path.Combine(folder,id+extension),Path.Combine(folder,id[..2],id+extension)})
+            {
+                if(!File.Exists(file))continue;
+                var data=await CobblemonOfflineMove.ReadBounded(file);
+                if(CountPokemonUuid(CobblemonWorldReader.ReadNative(data,extension),pokemon)>0)
+                    throw new InvalidOperationException("That Pokémon UUID already exists in the party.");
+            }
+        }
+    }
     private static JsonArray ParseBank(byte[] bytes)=>JsonNode.Parse(bytes)?.AsArray()??throw new InvalidDataException("Invalid native bank.");
     private static async Task Recover(string folder,string pc)
     {
@@ -58,6 +81,7 @@ internal static class CobblemonOfflineBank
         {
             var staged=Convert.FromBase64String(j["nextBank"]!.GetValue<string>());
             if(Digest(staged)!=afterBank)throw new InvalidDataException("Bank journal payload is damaged.");
+            await Replace(pc+".old",await CobblemonOfflineMove.ReadBounded(pc));
             await Replace(bank,staged);File.Delete(journal);return;
         }
         throw new InvalidOperationException("An interrupted native bank transaction needs manual recovery. The journal and PC backup are retained; no Pokémon were overwritten.");
@@ -116,6 +140,9 @@ internal static class CobblemonOfflineBank
                 if(vault.Any(n=>slots.Any(s=>s.slot["id"]!.GetValue<string>()==n!["id"]!.GetValue<string>())))throw new InvalidOperationException("Native bank UUID conflict.");
                 byte[] beforePc=await CobblemonOfflineMove.ReadBounded(pc),afterPc;
                 var format=Path.GetExtension(pc)==".dat"?"nbt":"json";
+                int nativeCount=CountPokemonUuid(CobblemonWorldReader.ReadNative(beforePc,Path.GetExtension(pc)),pokemon);
+                if(nativeCount!=(direction=="DEPOSIT"?1:0))throw new InvalidOperationException("Pokémon UUID conflict in the PC or its backup store.");
+                await EnsureNoPartyDuplicate(world,player,pokemon);
                 if(direction=="DEPOSIT")
                 {
                     if(stored!=null)throw new InvalidOperationException("That Pokémon is already in the bank.");
@@ -155,9 +182,12 @@ internal static class CobblemonOfflineBank
                 if(Digest(verify)!=Digest(beforePc))throw new InvalidOperationException("PC changed during transfer.");
                 string backup=pc+".pkvault-bank-"+Guid.NewGuid().ToString("N")+".bak";
                 await CobblemonOfflineMove.WriteDurable(backup,beforePc);
+                await CobblemonOfflineMove.WriteDurable(Path.Combine(folder,"vault-before-"+Guid.NewGuid().ToString("N")+".bak"),beforeBank);
                 var journal=new JsonObject{["pcBefore"]=Digest(beforePc),["pcAfter"]=Digest(afterPc),["bankBefore"]=Digest(beforeBank),["bankAfter"]=Digest(afterBank),["nextBank"]=Convert.ToBase64String(afterBank),["backup"]=backup};
                 await Replace(Path.Combine(folder,"pending.json"),Encoding.UTF8.GetBytes(journal.ToJsonString()));
                 await Replace(pc,afterPc);
+                // Keep Cobblemon's automatic fallback consistent with the new PC.
+                await Replace(pc+".old",afterPc);
                 await Replace(bankPath,afterBank);
                 File.Delete(Path.Combine(folder,"pending.json"));
             }
