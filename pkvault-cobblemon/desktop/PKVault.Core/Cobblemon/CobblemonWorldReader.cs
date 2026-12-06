@@ -9,7 +9,7 @@ namespace PKVault.Core.Cobblemon;
 internal static class CobblemonWorldReader
 {
     private const int Limit = 32 * 1024 * 1024;
-    public static async Task<JsonObject> Read(string path)
+    public static async Task<JsonObject> Read(string path,bool ignoreLiveCache=false)
     {
         if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
             throw new ArgumentException("Select an absolute Minecraft world folder.");
@@ -23,7 +23,7 @@ internal static class CobblemonWorldReader
             cache = JsonNode.Parse(await ReadLimited(cachePath))?.AsObject();
             if (cache?["schema"]?.GetValue<int>() != 1) cache = null;
         }
-        if (cache != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath) < TimeSpan.FromSeconds(12))
+        if (!ignoreLiveCache && cache != null && DateTime.UtcNow - File.GetLastWriteTimeUtc(cachePath) < TimeSpan.FromSeconds(12))
         {
             cache["worldLive"] = true;
             cache["transfersEnabled"] = false;
@@ -79,7 +79,7 @@ internal static class CobblemonWorldReader
             ["speciesRegistry"]=cache?["speciesRegistry"]?.DeepClone() ?? new JsonArray(),
             ["icons"]=cache?["icons"]?.DeepClone() ?? new JsonArray(),
             ["grassBlockIconUrl"]=cache?["grassBlockIconUrl"]?.DeepClone(),
-            ["vault"]=cache?["vault"]?.DeepClone() ?? new JsonArray(),
+            ["vault"]=new JsonArray(),
             ["transfersEnabled"]=false, ["transferProblem"]="Offline native PC inspection; writes not yet supported." };
     }
     private static Guid ReadUuid(JsonNode? value)

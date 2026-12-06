@@ -8,13 +8,14 @@ namespace PKVault.Core;
 
 public record CobblemonSnapshotRequest(int Port, string Token);
 public record CobblemonWorldRequest(string WorldPath);
+public record CobblemonBankRequest(string WorldPath, Guid Player, Guid Pokemon, string Direction, int Box, int Slot);
 public record CobblemonLiveMoveRequest(string WorldPath, Guid Session, Guid Player, Guid Pokemon, int SourceBox, int SourceSlot, int TargetBox, int TargetSlot);
 public record CobblemonOfflineMoveRequest(string WorldPath, Guid Player, Guid Pokemon, int SourceBox, int SourceSlot, int TargetBox, int TargetSlot);
 
 public record CobblemonTransferRequest(int Port, string Token, Guid Transaction, string Direction, Guid Pokemon, int Box, int Slot);
 
 [Route("api/cobblemon")]
-public sealed class CobblemonSnapshotController
+public sealed class CobblemonSnapshotController(ISettingsService settingsService)
 {
     // Only the desktop host opts in. No remote/backend hosting by default.
     public static bool DesktopEnabled { get; set; }
@@ -51,7 +52,7 @@ public sealed class CobblemonSnapshotController
     {
         if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
         await CobblemonLiveMove.Move(request.WorldPath, request.Session, request.Player, request.Pokemon, request.SourceBox, request.SourceSlot, request.TargetBox, request.TargetSlot);
-        return await AddCanonical(await CobblemonWorldReader.Read(request.WorldPath));
+        return await ReadWorld(request.WorldPath);
     }
 
     [HttpPost("offline-move")]
@@ -59,14 +60,29 @@ public sealed class CobblemonSnapshotController
     {
         if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
         await CobblemonOfflineMove.Move(request.WorldPath, request.Player, request.Pokemon, request.SourceBox, request.SourceSlot, request.TargetBox, request.TargetSlot);
-        return await AddCanonical(await CobblemonWorldReader.Read(request.WorldPath));
+        return await ReadWorld(request.WorldPath);
     }
 
     [HttpPost("world")]
     public async Task<string> World(CobblemonWorldRequest request)
     {
         if (!DesktopEnabled) throw new InvalidOperationException("World folders require PKVault Desktop.");
-        return await AddCanonical(await CobblemonWorldReader.Read(request.WorldPath));
+        return await ReadWorld(request.WorldPath);
+    }
+
+    [HttpPost("bank")]
+    public async Task<string> Bank(CobblemonBankRequest request)
+    {
+        if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
+        await CobblemonOfflineBank.Transfer(request.WorldPath,settingsService.GetSettings().GetStoragePath(),request.Player,request.Pokemon,request.Direction,request.Box,request.Slot);
+        return await ReadWorld(request.WorldPath,true);
+    }
+
+    private async Task<string> ReadWorld(string path,bool forceOffline=false)
+    {
+        var snapshot=await CobblemonWorldReader.Read(path,forceOffline);
+        await CobblemonOfflineBank.Attach(snapshot,path,settingsService.GetSettings().GetStoragePath());
+        return await AddCanonical(snapshot);
     }
 
     private static async Task<string> AddCanonical(JsonObject json)

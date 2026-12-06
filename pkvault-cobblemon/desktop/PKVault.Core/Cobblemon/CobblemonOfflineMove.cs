@@ -8,7 +8,7 @@ namespace PKVault.Core.Cobblemon;
 internal static class CobblemonOfflineMove
 {
     private const int Max = 32 * 1024 * 1024;
-    private static readonly SemaphoreSlim Gate = new(1,1);
+    internal static readonly SemaphoreSlim Gate = new(1,1);
 
     public static async Task Move(string worldPath, Guid player, Guid pokemon, int sourceBox, int sourceSlot, int targetBox, int targetSlot)
     {
@@ -72,13 +72,13 @@ internal static class CobblemonOfflineMove
         }
         finally {Gate.Release();}
     }
-    private static async Task<byte[]> ReadBounded(string path)
+    internal static async Task<byte[]> ReadBounded(string path)
     {
         using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);
         if(file.Length>Max)throw new InvalidDataException("Native PC exceeds size limit.");
         var data=new byte[(int)file.Length];await file.ReadExactlyAsync(data);return data;
     }
-    private static async Task WriteDurable(string path,byte[] data)
+    internal static async Task WriteDurable(string path,byte[] data)
     {
         using var file=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.None,8192,FileOptions.WriteThrough);
         await file.WriteAsync(data);file.Flush(true);
@@ -98,7 +98,7 @@ internal static class CobblemonOfflineMove
         return Encoding.UTF8.GetBytes(root.ToJsonString());
     }
 
-    private static bool Matches(JsonNode? value,Guid uuid)
+    internal static bool Matches(JsonNode? value,Guid uuid)
     {
         if(value is JsonValue v&&v.TryGetValue<string>(out var s))return Guid.TryParse(s,out var id)&&id==uuid;
         if(value is JsonArray a&&a.Count==4)
@@ -143,6 +143,49 @@ internal static class CobblemonOfflineMove
                 int at=Pos;Skip(type,0);tags.Add(new(type,name,start,at,Pos));}
         }
         public int Root(){Pos=0;if(Byte()!=10)throw new InvalidDataException("Expected NBT compound.");Name();return Pos;}
+    }
+    internal static byte[] Decompress(byte[] data)
+    {
+        using var input=new MemoryStream(data);using var gzip=new GZipStream(input,CompressionMode.Decompress);
+        using var output=new MemoryStream();var buffer=new byte[8192];int n;
+        while((n=gzip.Read(buffer))>0){if(output.Length+n>Max)throw new InvalidDataException("Native NBT is too large.");output.Write(buffer,0,n);}
+        return output.ToArray();
+    }
+    internal static byte[] Compress(byte[] data)
+    {
+        using var output=new MemoryStream();using(var gzip=new GZipStream(output,CompressionLevel.Optimal,true))gzip.Write(data);return output.ToArray();
+    }
+    private static bool TagUuid(byte[] bytes,Tag id,Guid uuid)
+    {
+        if(id.Type==11&&id.End-id.Payload==20&&BinaryPrimitives.ReadInt32BigEndian(bytes.AsSpan(id.Payload,4))==4)
+            return new Guid(bytes.AsSpan(id.Payload+4,16),bigEndian:true)==uuid;
+        return id.Type==8&&id.End-id.Payload>=2&&Guid.TryParse(Encoding.UTF8.GetString(bytes,id.Payload+2,id.End-id.Payload-2),out var actual)&&actual==uuid;
+    }
+    internal static (byte[] Pc,byte[] Payload) ExtractNbt(byte[] data,Guid uuid,int box,int slot)
+    {
+        var bytes=Decompress(data);var scanner=new Scanner(bytes);var root=scanner.Compound(scanner.Root());
+        var b=root.SingleOrDefault(t=>t.Name=="Box"+box&&t.Type==10)??throw new InvalidDataException("Missing PC box.");
+        var mon=scanner.Compound(b.Payload).SingleOrDefault(t=>t.Name=="Slot"+slot&&t.Type==10)??throw new InvalidOperationException("Empty source slot.");
+        var id=scanner.Compound(mon.Payload).SingleOrDefault(t=>t.Name=="UUID")??throw new InvalidDataException("Missing UUID.");
+        if(!TagUuid(bytes,id,uuid))throw new InvalidOperationException("Source Pokémon changed.");
+        using var result=new MemoryStream();result.Write(bytes,0,mon.Start);result.Write(bytes,mon.End,bytes.Length-mon.End);
+        return (Compress(result.ToArray()),bytes[mon.Payload..mon.End]);
+    }
+    internal static byte[] InsertNbt(byte[] data,byte[] payload,Guid uuid,int box,int slot)
+    {
+        var monScanner=new Scanner(payload);var mon=monScanner.Compound(0);
+        if(monScanner.Pos!=payload.Length||!mon.Any(t=>t.Name=="UUID"&&TagUuid(payload,t,uuid)))throw new InvalidDataException("Invalid stored Pokémon payload.");
+        var bytes=Decompress(data);var scanner=new Scanner(bytes);var root=scanner.Compound(scanner.Root());
+        var b=root.SingleOrDefault(t=>t.Name=="Box"+box&&t.Type==10)??throw new InvalidDataException("Missing PC box.");
+        if(scanner.Compound(b.Payload).Any(t=>t.Name=="Slot"+slot))throw new InvalidOperationException("Target slot is occupied.");
+        // Check every native PC box for an existing UUID before restoring.
+        foreach(var record in root.Where(t=>t.Type==10&&t.Name.StartsWith("Box",StringComparison.Ordinal)))
+        foreach(var candidate in scanner.Compound(record.Payload).Where(t=>t.Type==10&&t.Name.StartsWith("Slot",StringComparison.Ordinal)))
+            if(scanner.Compound(candidate.Payload).Any(t=>t.Name=="UUID"&&TagUuid(bytes,t,uuid)))throw new InvalidOperationException("Pokémon UUID is already in this PC.");
+        var name=Encoding.UTF8.GetBytes("Slot"+slot);
+        using var result=new MemoryStream();int pos=b.End-1;result.Write(bytes,0,pos);
+        result.WriteByte(10);result.WriteByte((byte)(name.Length>>8));result.WriteByte((byte)name.Length);result.Write(name);result.Write(payload);
+        result.Write(bytes,pos,bytes.Length-pos);return Compress(result.ToArray());
     }
     internal static byte[] MoveNbt(byte[] bytes,Guid uuid,int sb,int ss,int tb,int ts)
     {
