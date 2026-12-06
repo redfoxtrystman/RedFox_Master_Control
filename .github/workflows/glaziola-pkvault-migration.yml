@@ -613,10 +613,11 @@ jobs:
           dotnet run --project "$RUNNER_TEMP/schema" -- "$GITHUB_WORKSPACE/pkvault-src/PKVault.Core/swagger.json"
 
       - name: Validate frontend with regenerated API
-        run: docker build pkvault-src --target frontend-check -t glaziola-pkvault-253-check
+        run: docker build pkvault-src --target frontend-check --output type=cacheonly
 
       - name: Run migrated upstream backend regression tests
-        run: dotnet test --project pkvault-src/PKVault.Core.Tests/PKVault.Core.Tests.csproj -c Release
+        working-directory: pkvault-src
+        run: dotnet test --project PKVault.Core.Tests/PKVault.Core.Tests.csproj -c Release
 
       - name: Apply Cobblemon preview to reconstructed customized fork
         run: python3 pkvault-cobblemon/apply-desktop-preview.py pkvault-src
@@ -628,7 +629,7 @@ jobs:
           dotnet run --project "$RUNNER_TEMP/schema" -- "$GITHUB_WORKSPACE/pkvault-src/PKVault.Core/swagger.json"
 
       - name: Validate combined frontend
-        run: docker build pkvault-src --target frontend-check -t glaziola-pkvault-253-combined-check
+        run: docker build pkvault-src --target frontend-check --output type=cacheonly
 
       - name: Compile Windows x64 development candidate (read-only, not release)
         run: |
@@ -708,7 +709,7 @@ jobs:
           CS
           dotnet run --project "$RUNNER_TEMP/preview-schema" -- "$GITHUB_WORKSPACE/preview-src/PKVault.Core/swagger.json"
       - name: Validate preview frontend
-        run: docker build preview-src --target frontend-check -t glaziola-cobblemon-preview-check
+        run: docker build preview-src --target frontend-check --output type=cacheonly
 
   bridge-fabric-check:
     runs-on: ubuntu-latest
