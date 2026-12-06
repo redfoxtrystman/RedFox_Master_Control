@@ -168,3 +168,26 @@ replace_once('    public readonly IEnumerable<CoreRoute> Routes = GetAllRoutes()
 replace_once('        var queries = HttpUtility.ParseQueryString(queriesString);','        var queries = HttpUtility.ParseQueryString(queriesString);\n        bool gate = CobblemonSnapshotController.DesktopEnabled && httpMethod != "GET";\n        if(gate)await NativeMutationGate.WaitAsync();')
 replace_once('            sw.Stop();','            if(gate)NativeMutationGate.Release();\n            sw.Stop();')
 p.write_text(s)
+
+# Insert native cells into the *actual* main-box grid, with ordinary
+# StorageMainItem and StorageItemPlaceholder behavior retained.
+p=root/'frontend/src/storage/panel/items/storage-panel-items.tsx'
+s=p.read_text()
+replace_once("import { StorageItemPlaceholder }", "import { CobblemonSharedCell, CobblemonSharedDropTarget, useSharedNativeSlots } from '../../../pokedex/cobblemon/cobblemon-shared-slots';\nimport { StorageItemPlaceholder }")
+replace_once("    const selectCtx = useSelectContext();","    const sharedNative=useSharedNativeSlots(saveId===null);\n    const selectCtx = useSelectContext();")
+replace_once("        if (!id)\n            return <StorageItemPlaceholder", """        const native=saveId===null?sharedNative.find(e=>e.sharedBoxId===String(boxId)&&e.sharedSlot===i):undefined;
+        if(!id&&native)return <CobblemonSharedCell key={nodeId} entry={native}/>;
+        if(!id&&saveId===null&&boxId!==undefined)return <CobblemonSharedDropTarget key={nodeId} boxId={String(boxId)} slot={i}>
+            <StorageItemPlaceholder nodeId={nodeId} saveId={saveId} boxId={String(boxId)} slot={i} loading={isPending}/>
+        </CobblemonSharedDropTarget>;
+        if (!id)
+            return <StorageItemPlaceholder""")
+replace_once("    const emptyBox = pkmIds.every(id => !id);","    const emptyBox = pkmIds.every(id => !id) && !sharedNative.some(e=>e.sharedBoxId===String(boxId));")
+p.write_text(s)
+p=root/'frontend/src/storage/panel/footer/storage-panel-footer.tsx'
+s=p.read_text()
+replace_once("import { usePkmIndex }","import { useSharedNativeSlots } from '../../../pokedex/cobblemon/cobblemon-shared-slots';\nimport { usePkmIndex }")
+replace_once("    const { saveId = null, boxId, box } = storage.data ?? {};","    const { saveId = null, boxId, box } = storage.data ?? {};\n    const shared=useSharedNativeSlots(saveId===null);")
+replace_once("pkmCount={pkmCountQuery.data ?? 0}","pkmCount={(pkmCountQuery.data ?? 0)+shared.filter(e=>e.sharedBoxId===String(boxId)).length}")
+replace_once("pkmTotalCount={pkmTotalCountQuery.data ?? 0}","pkmTotalCount={(pkmTotalCountQuery.data ?? 0)+shared.length}")
+p.write_text(s)

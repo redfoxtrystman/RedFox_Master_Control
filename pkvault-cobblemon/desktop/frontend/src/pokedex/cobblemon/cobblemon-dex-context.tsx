@@ -122,9 +122,9 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
         await mutateNative(snapshot.worldLive?'/api/cobblemon/live-move':'/api/cobblemon/offline-move',
             {worldPath:link.worldPath,session:snapshot.worldSession,player:snapshot.playerId,pokemon:pokemon.id,sourceBox:pokemon.box,sourceSlot:pokemon.slot,targetBox:box,targetSlot:slot});
     };
-    const bankTransfer=async(direction:'DEPOSIT'|'WITHDRAW'|'RECOVER',id:string,box:number,slot:number)=>{
+    const bankTransfer=async(direction:'DEPOSIT'|'WITHDRAW'|'RECOVER',id:string,box:number,slot:number,sharedBoxId?:string,sharedSlot?:number)=>{
         if(!link||!snapshot||snapshot.worldLive||box<0)return;
-        await mutateNative('/api/cobblemon/bank',{worldPath:link.worldPath,player:snapshot.playerId,pokemon:id,direction,box,slot});
+        await mutateNative('/api/cobblemon/bank',{worldPath:link.worldPath,player:snapshot.playerId,pokemon:id,direction,box,slot,sharedBoxId,sharedSlot});
     };
     const transfer = async (_request: TransferRequest): Promise<string> => { throw new Error('World-folder writes are not yet enabled.'); };
     return <Context.Provider value={{ snapshot, selection,setSelection,bankTransfer,moving,moveError,movePokemon, transfer, error, worldPath:link?.worldPath, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;

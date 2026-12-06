@@ -13,7 +13,7 @@ export type State = {
     error?: string;
     selection?: NativeSelection;
     setSelection: (selection:NativeSelection|undefined)=>void;
-    bankTransfer: (direction:'DEPOSIT'|'WITHDRAW'|'RECOVER',id:string,box:number,slot:number)=>Promise<void>;
+    bankTransfer: (direction:'DEPOSIT'|'WITHDRAW'|'RECOVER',id:string,box:number,slot:number,sharedBoxId?:string,sharedSlot?:number)=>Promise<void>;
     moving:boolean;
     moveError?:string;
     movePokemon: (pokemon: PcEntry, box: number, slot: number) => Promise<void>;
