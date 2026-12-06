@@ -49,26 +49,24 @@ function parseSnapshot(raw: string): Snapshot {
         uuids.add(item.id);
         vault.push({ id:item.id,sourceBox:item.sourceBox,sourceSlot:item.sourceSlot });
     }
-    return { vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    return { worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
-    const [link, setLink] = React.useState<Link>();
+    const [link, setLink] = React.useState<Link>(() => { const worldPath=localStorage.getItem('pkvault-cobblemon-world'); return worldPath?{worldPath}:undefined; });
     const [snapshot, setSnapshot] = React.useState<Snapshot>();
     const [error, setError] = React.useState<string>();
     const [linking, setLinking] = React.useState(false);
     const [search, setSearch] = React.useState('');
     const [status, setStatus] = React.useState<State['status']>('all');
     const [generation, setGeneration] = React.useState('all');
-    const connect = (portText: string, token: string) => {
-        const port = Number(portText.trim());
-        if (!Number.isSafeInteger(port) || port < 1024 || port > 65535 || !/^[A-Za-z0-9_-]{43}$/.test(token.trim())) {
-            setError('Enter the port and private token printed by /pkvault link.'); return;
-        }
-        setSnapshot(undefined); setError(undefined); setLinking(true);
-        setLink({ port, token: token.trim() });
+    const connect = (worldPath: string) => {
+        if (!worldPath.trim()) return;
+        localStorage.setItem('pkvault-cobblemon-world',worldPath);
+        setSnapshot(undefined); setError(undefined); setLinking(true); setLink({worldPath});
     };
     const disconnect = () => {
+        localStorage.removeItem('pkvault-cobblemon-world');
         setLink(undefined); setSnapshot(undefined); setError(undefined); setLinking(false);
     };
     React.useEffect(() => {
@@ -78,16 +76,16 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
         const controller = new AbortController();
         const poll = async () => {
             try {
-                const response = await customInstance<ResponseBack<string>>('/api/cobblemon/snapshot', {
+                const response = await customInstance<ResponseBack<string>>('/api/cobblemon/world', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(link), signal: controller.signal,
                 });
                 const value = parseSnapshot(response.data);
                 if (active) { setSnapshot(value); setError(undefined); }
-            } catch {
+            } catch (failure) {
                 if (active) {
                     setSnapshot(undefined);
-                    setError('Minecraft connection unavailable. Check that your world is open and the link has not expired.');
+                    setError(failure instanceof Error && 'errorMessage' in failure && typeof failure.errorMessage === 'string' ? failure.errorMessage : failure instanceof Error ? failure.message : 'Unable to read Minecraft world.');
                 }
             } finally {
                 if (active) { setLinking(false); timer = setTimeout(poll, 2500); }
@@ -96,12 +94,6 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
         void poll();
         return () => { active = false; controller.abort(); if (timer) clearTimeout(timer); };
     }, [link]);
-    const transfer = async (request: TransferRequest) => {
-        if (!link) throw new Error('Not linked');
-        const response = await customInstance<ResponseBack<string>>('/api/cobblemon/transfer', {
-            method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...link,...request}),
-        });
-        return response.data;
-    };
-    return <Context.Provider value={{ snapshot, transfer, error, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
+    const transfer = async (_request: TransferRequest): Promise<string> => { throw new Error('World-folder writes are not yet enabled.'); };
+    return <Context.Provider value={{ snapshot, transfer, error, worldPath:link?.worldPath, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
 };

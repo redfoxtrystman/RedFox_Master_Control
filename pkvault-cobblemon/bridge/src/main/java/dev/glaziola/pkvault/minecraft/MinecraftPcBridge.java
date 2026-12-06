@@ -26,10 +26,13 @@ public final class MinecraftPcBridge {
     private SnapshotEndpoint endpoint;
     private UUID worldSession;
     private int ticks;
+    private Path worldSnapshot;
+    private boolean manuallyUnlinked;
+    private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger("PKVaultBridge");
     private VaultCustody custody;
     private UUID worldId;
     private String transferProblem = "Read-only mode";
-    public void stop(MinecraftServer server) { if(endpoint!=null) endpoint.close(); endpoint=null; worldSession=null; ticks=0; ICONS.stop(); closeCustody(); }
+    public void stop(MinecraftServer server) { if(endpoint!=null) endpoint.close(); endpoint=null; worldSession=null; ticks=0; ICONS.stop(); closeCustody(); worldSnapshot=null; manuallyUnlinked=false; }
     public void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
             Commands.literal("pkvault").then(Commands.literal("link").executes(context -> {
@@ -42,6 +45,8 @@ public final class MinecraftPcBridge {
                 catch(IOException error) { player.sendSystemMessage(Component.literal("PKVault local connection could not start.")); return 0; }
                 String token=endpoint.link(player.getUUID());
                 worldSession=UUID.randomUUID(); ICONS.start(worldSession);
+                manuallyUnlinked=false;
+                worldSnapshot=server.getWorldPath(LevelResource.ROOT).resolve("pkvault/snapshot.json");
                 closeCustody(); openCustody(server,player);
                 refresh(server);
                 player.sendSystemMessage(Component.literal("PKVault local link: http://127.0.0.1:"+endpoint.port()+"/v1/pc"));
@@ -49,11 +54,23 @@ public final class MinecraftPcBridge {
                 return 1;
             })).then(Commands.literal("unlink").executes(context -> {
                 ServerPlayer player=context.getSource().getPlayerOrException();
-                if(endpoint!=null && player.getUUID().equals(endpoint.linkedPlayer())) { endpoint.unlink(); ICONS.stop(); closeCustody(); player.sendSystemMessage(Component.literal("PKVault unlinked.")); }
+                if(endpoint!=null && player.getUUID().equals(endpoint.linkedPlayer())) { endpoint.unlink(); ICONS.stop(); closeCustody(); manuallyUnlinked=true; player.sendSystemMessage(Component.literal("PKVault unlinked.")); }
                 return 1;
             })));
     }
     public void tick(MinecraftServer server) {
+        if(server.isDedicatedServer())return;
+        if(!manuallyUnlinked && (endpoint==null || endpoint.linkedPlayer()==null)) {
+            var owner=server.getPlayerList().getPlayers().stream().filter(p->server.isSingleplayerOwner(p.getGameProfile())).findFirst().orElse(null);
+            if(owner!=null)try {
+                if(endpoint==null)endpoint=new SnapshotEndpoint();
+                endpoint.link(owner.getUUID());
+                worldSession=UUID.randomUUID(); ICONS.start(worldSession);
+                worldSnapshot=server.getWorldPath(LevelResource.ROOT).resolve("pkvault/snapshot.json");
+                closeCustody(); openCustody(server,owner);
+                refresh(server);
+            } catch(IOException|RuntimeException e){LOG.warn("Unable to initialize PKVault world snapshot",e);}
+        }
         if(endpoint==null)return;
         var job=endpoint.transfers().poll();
         if(job!=null) {
@@ -211,7 +228,16 @@ public final class MinecraftPcBridge {
                 }
             }
             snapshot.add("icons",icons);
-            endpoint.publish(playerId,snapshot.toString());
-        } catch(RuntimeException failure) { endpoint.invalidate(playerId); }
+            String data=snapshot.toString();
+            if(worldSnapshot!=null) {
+                Files.createDirectories(worldSnapshot.getParent());
+                Path tmp=Files.createTempFile(worldSnapshot.getParent(),"snapshot-",".tmp");
+                try {
+                    Files.writeString(tmp,data);
+                    Files.move(tmp,worldSnapshot,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+                } finally {Files.deleteIfExists(tmp);}
+            }
+            endpoint.publish(playerId,data);
+        } catch(IOException|RuntimeException failure) { endpoint.invalidate(playerId); LOG.warn("Could not export PKVault world snapshot",failure); }
     }
 }

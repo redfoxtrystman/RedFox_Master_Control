@@ -7,6 +7,7 @@ using PKVault.Core.Cobblemon;
 namespace PKVault.Core;
 
 public record CobblemonSnapshotRequest(int Port, string Token);
+public record CobblemonWorldRequest(string WorldPath);
 
 public record CobblemonTransferRequest(int Port, string Token, Guid Transaction, string Direction, Guid Pokemon, int Box, int Slot);
 
@@ -40,7 +41,18 @@ public sealed class CobblemonSnapshotController
             throw new ArgumentException("Invalid local Minecraft link.");
         using var client = new LocalPcClient(new Uri($"http://127.0.0.1:{request.Port}/v1/pc"), request.Token);
         var payload = await client.ReadPcAsync();
-        var json = JsonNode.Parse(payload.GetRawText())!.AsObject();
+        return await AddCanonical(JsonNode.Parse(payload.GetRawText())!.AsObject());
+    }
+
+    [HttpPost("world")]
+    public async Task<string> World(CobblemonWorldRequest request)
+    {
+        if (!DesktopEnabled) throw new InvalidOperationException("World folders require PKVault Desktop.");
+        return await AddCanonical(await CobblemonWorldReader.Read(request.WorldPath));
+    }
+
+    private static async Task<string> AddCanonical(JsonObject json)
+    {
         // Use PKVault's official English species data, not modded Dex numbers
         // alone. Match only the native canonical identifier AND number.
         var species = await CanonicalSpecies.Value;
@@ -52,11 +64,36 @@ public sealed class CobblemonSnapshotController
                 continue;
             canonical.Add(new JsonObject {
                 ["id"] = "cobblemon:" + enumName.ToLowerInvariant(),
+                ["name"] = entry.Id.ToString(),
                 ["nationalPokedexNumber"] = (int)entry.Id,
                 ["generation"] = (int)entry.Generation,
             });
         }
         json["canonicalSpecies"] = canonical;
+        if (json["speciesRegistry"] is JsonArray registry && registry.Count == 0)
+        {
+            // Before the mod has ever exported a registry, retain the canonical
+            // dex and any actual species identifiers found in the native PC.
+            foreach (var node in canonical)
+            {
+                var item = node!.AsObject();
+                var id = item["id"]!.GetValue<string>();
+                registry.Add(new JsonObject { ["id"] = id, ["name"] = id.Split(':')[1],
+                    ["nationalPokedexNumber"] = item["nationalPokedexNumber"]!.DeepClone(),
+                    ["implemented"] = true, ["labels"] = new JsonArray(), ["forms"] = new JsonArray() });
+            }
+        }
+        if (json["speciesRegistry"] is JsonArray current && json["boxes"] is JsonArray boxes)
+        {
+            var known = current.Select(n => n!["id"]!.GetValue<string>()).ToHashSet();
+            foreach (var box in boxes)
+            foreach (var slot in box!["slots"]!.AsArray())
+            {
+                var id = slot!["speciesId"]!.GetValue<string>();
+                if (known.Add(id)) current.Add(new JsonObject { ["id"] = id, ["name"] = id.Split(':').Last(),
+                    ["implemented"] = true, ["labels"] = new JsonArray(), ["forms"] = new JsonArray() });
+            }
+        }
         // The original native snapshot is not converted to PKHeX or mutated.
         return json.ToJsonString();
     }

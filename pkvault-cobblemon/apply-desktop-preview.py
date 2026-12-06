@@ -16,7 +16,7 @@ def edit(path, old, new):
     p.write_text(s.replace(old,new,1),encoding='utf-8')
 edit('PKVault.Core/Program.cs','        services.AddScoped<StaticDataController>();','        services.AddScoped<StaticDataController>();\n        services.AddScoped<CobblemonSnapshotController>();')
 edit('PKVault.Core/router/CoreRouter.cs','        typeof(StaticDataController),','        typeof(StaticDataController),\n        typeof(CobblemonSnapshotController),')
-edit('PKVault.Core/router/RouteJsonContext.cs','[JsonSerializable(typeof(SettingsDTO))]','[JsonSerializable(typeof(CobblemonSnapshotRequest))]\n[JsonSerializable(typeof(CobblemonTransferRequest))]\n[JsonSerializable(typeof(SettingsDTO))]')
+edit('PKVault.Core/router/RouteJsonContext.cs','[JsonSerializable(typeof(SettingsDTO))]','[JsonSerializable(typeof(CobblemonWorldRequest))]\n[JsonSerializable(typeof(CobblemonSnapshotRequest))]\n[JsonSerializable(typeof(CobblemonTransferRequest))]\n[JsonSerializable(typeof(SettingsDTO))]')
 edit('PKVault.Desktop/Program.cs','        Core.Program.Initialize();','        Core.Program.Initialize();\n        CobblemonSnapshotController.DesktopEnabled = true;')
 edit('frontend/src/routes/pokedex.tsx','  selected: z.number().optional(),','  dexMode: z.enum([ "standard", "cobblemon" ]).optional(),\n  selected: z.number().optional(),')
 edit('frontend/src/routes/pokedex.tsx','    selected: undefined,','    dexMode: undefined,\n    selected: undefined,')
@@ -34,11 +34,8 @@ if n!=2: raise RuntimeError(f'Expected two responsive dex branches, got {n}')
 if not s.rstrip().endswith('});'): raise RuntimeError('Unexpected dex page ending')
 s=s.rstrip()[:-3]+"};\nexport const PokedexPage: React.FC = withErrorCatcher('default', () => <CobblemonDexProvider><Content /></CobblemonDexProvider>);\n"
 p.write_text(s)
-edit('frontend/src/pokedex/filters/filters-card.tsx','export const FiltersCard:',"import { Route } from '../../routes/pokedex';\nimport { CobblemonConnectionControls, CobblemonModeToggle } from '../cobblemon/cobblemon-dex-controls';\n\nexport const FiltersCard:")
-edit('frontend/src/pokedex/filters/filters-card.tsx','  return <UIPokedexFilters','  const mode = Route.useSearch({ select: s => s.dexMode ?? "standard" });\n  return <UIPokedexFilters')
-edit('frontend/src/pokedex/filters/filters-card.tsx','    <FilterSpecies />','    {mode === "standard" && <>\n    <FilterSpecies />')
-edit('frontend/src/pokedex/filters/filters-card.tsx',"    </InputWrapper>\n\n    <Stack gap='sm'>","    </InputWrapper>\n    </>}\n    <CobblemonModeToggle />\n    {mode === 'cobblemon' ? <CobblemonConnectionControls /> : <Stack gap='sm'>")
-edit('frontend/src/pokedex/filters/filters-card.tsx','    </Stack>\n  </UIPokedexFilters>;','    </Stack>}\n  </UIPokedexFilters>;')
+edit('frontend/src/pokedex/filters/filters-card.tsx','export const FiltersCard:',"import { CobblemonModeToggle } from '../cobblemon/cobblemon-dex-controls';\n\nexport const FiltersCard:")
+edit('frontend/src/pokedex/filters/filters-card.tsx',"    </InputWrapper>\n\n    <Stack gap='sm'>","    </InputWrapper>\n    <CobblemonModeToggle />\n\n    <Stack gap='sm'>")
 edit('frontend/src/ui/pokedex/pokedex-item/ui-pokedex-item-raw.tsx','    species: number;','    species?: number;')
 edit('frontend/src/ui/pokedex/pokedex-item/ui-pokedex-item-raw.tsx',"""                <Box className={classes.species} p='xs' fz='md'>
                     #{species}
@@ -57,8 +54,17 @@ content=s.replace(wrapper,'').replace("import { withErrorCatcher } from '../erro
 (page.parent/'pokedex-content.tsx').write_text(content)
 page.write_text("""import React from 'react';
 import { withErrorCatcher } from '../error/with-error-catcher';
-import { CobblemonDexProvider } from '../pokedex/cobblemon/cobblemon-dex-context';
 import { CobblemonPokedexContent } from './pokedex-content';
 
-export const PokedexPage: React.FC = withErrorCatcher('default', () => <CobblemonDexProvider><CobblemonPokedexContent /></CobblemonDexProvider>);
+export const PokedexPage: React.FC = withErrorCatcher('default', () => <CobblemonPokedexContent />);
 """)
+
+# World selection and connection state are application-wide, not part of Dex.
+edit('frontend/src/pages/__root.tsx','export const RootPage:',"import { CobblemonDexProvider } from '../pokedex/cobblemon/cobblemon-dex-context';\n\nexport const RootPage:")
+edit('frontend/src/pages/__root.tsx','    <HistoryContext.Provider>','    <CobblemonDexProvider><HistoryContext.Provider>')
+edit('frontend/src/pages/__root.tsx','    </HistoryContext.Provider>','    </HistoryContext.Provider></CobblemonDexProvider>')
+edit('frontend/src/pages/saves.tsx','export const SavesPage:',"import { CobblemonWorldCard } from '../pokedex/cobblemon/cobblemon-world-card';\n\nexport const SavesPage:")
+edit('frontend/src/pages/saves.tsx','      {!isLoading && saveInfos.length === 0','      <CobblemonWorldCard />\n      {!isLoading && saveInfos.length === 0')
+edit('frontend/src/routes/storage.tsx','const searchSchema = z.object({','const searchSchema = z.object({\n  cobblemon: z.boolean().optional(),')
+edit('frontend/src/pages/storage.tsx','export const StoragePage:',"import { CobblemonStorageView } from '../pokedex/cobblemon/cobblemon-storage-view';\nimport { Route as StorageRoute } from '../routes/storage';\n\nexport const StoragePage:")
+edit('frontend/src/pages/storage.tsx',"  console.log('page storage')","  const cobblemon = StorageRoute.useSearch({select:s=>s.cobblemon ?? false});\n  if (cobblemon) return <CobblemonStorageView />;\n  console.log('page storage')")

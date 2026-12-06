@@ -8,25 +8,28 @@ import { UIPokedexMainSection } from '../../ui/pokedex/main/section/ui-pokedex-m
 import { UIPokedexItemRaw } from '../../ui/pokedex/pokedex-item/ui-pokedex-item-raw';
 
 export const CobblemonDexList: React.FC = () => {
-    const { snapshot, error, search, generation, status } = useCobblemonDex();
+    const { snapshot, error } = useCobblemonDex();
     const [selected, setSelected] = React.useState<string>();
     const showForms = Route.useSearch({ select: s => s.showForms ?? false });
     const showGenders = Route.useSearch({ select: s => s.showGenders ?? false });
-    const groups = (snapshot?.groups ?? []).filter(g => generation === 'all' || generation === g.key);
-    const query = search.trim().toLowerCase();
+    const filters = Route.useSearch();
+    const status = filters.filterOwnedShiny === true ? 'shiny' : 'all';
+    const groups = (snapshot?.groups ?? []).filter(g => !filters.filterGenerations?.length || (g.generation !== undefined && filters.filterGenerations.includes(g.generation)));
+    const query = (filters.filterSpeciesName ?? '').trim().toLowerCase();
     return <Stack h='100%' style={{ flexGrow: 1, overflow: 'hidden' }}>
         <UIPokedexMain mah='100%'>
             {error && <Alert color='red'>{error}</Alert>}
-            {!snapshot && !error && <Text p='md'>Link an open Cobblemon world to view its registry and PC collection.</Text>}
-            {snapshot && <Alert color='blue' mb='sm'>Read-only registry preview. Native seen/caught history and PC ownership are live. Transfers remain disabled; icon capture is experimental.</Alert>}
+            {!snapshot && !error && <Text p='md'>Select a Minecraft world in Saves to view its Pokédex.</Text>}
             {groups.map((group, index) => {
                 const entries = group.species.filter(s => {
                     const details = snapshot?.species.find(v => v.id === s.id);
                     const pc = snapshot?.entries.filter(v => v.speciesId === s.id) ?? [];
-                    if (status === 'seen' && details?.knowledge !== 'SEEN' && details?.knowledge !== 'OWNED') return false;
-                    if (status === 'caught' && details?.knowledge !== 'OWNED') return false;
-                    if (status === 'pc' && !pc.length) return false;
-                    if (status === 'shiny' && !pc.some(v => v.shiny)) return false;
+                    const seen=details?.knowledge === 'SEEN' || details?.knowledge === 'OWNED' || pc.length>0;
+                    const caught=details?.knowledge === 'OWNED' || pc.length>0;
+                    if (filters.filterSeen !== undefined && seen !== filters.filterSeen) return false;
+                    if (filters.filterCaught !== undefined && caught !== filters.filterCaught) return false;
+                    if (filters.filterOwned !== undefined && (pc.length>0) !== filters.filterOwned) return false;
+                    if (filters.filterOwnedShiny !== undefined && pc.some(v => v.shiny) !== filters.filterOwnedShiny) return false;
                     return !query || s.name.toLowerCase().includes(query) || s.id.includes(query) || String(s.nationalPokedexNumber ?? '').startsWith(query);
                 });
                 if (!entries.length) return null;
