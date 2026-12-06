@@ -104,10 +104,11 @@ swap("    const onChange = (id: string) => {","""    const onChange = (id: strin
         }""")
 swap("            ...saveInfos.map", r"""            ...worlds.map((path): UIGameData=>({id:'minecraft:'+path,imgSrc:snapshot?.grassBlockIconUrl??'',label:path.split(/[\\/]/).filter(Boolean).pop()??path})),
             ...saveInfos.map""")
-swap("            : <GameExpanded\n                {...item}", """            : item.id.startsWith('minecraft:') ? <UIGameExpanded {...item} generation='Minecraft' path={item.id.slice('minecraft:'.length)} onSelect={()=>{onChange(item.id);reduce();}}/>
-            : <GameExpanded
-                {...item}""")
-swap("                : <GameExpanded\n                    key={item.id}", """                : item.id.startsWith('minecraft:') ? <UIGameExpanded key={item.id} {...item} generation='Minecraft' path={item.id.slice('minecraft:'.length)} selected={selected} onSelect={()=>{onChange(item.id);reduce();}}/>
-                : <GameExpanded
-                    key={item.id}""")
+# Keep the original fork's Trading and other conditional branches exactly
+# as they are. Replace only the ordinary save-card component binding.
+swap("import { GameExpanded } from './game-expanded';", "import { GameExpanded as StandardGameExpanded } from './game-expanded';")
+swap("type SavesSort =", """const GameExpanded: React.FC<React.ComponentProps<typeof StandardGameExpanded>> = props =>
+    props.id.startsWith('minecraft:') ? <UIGameExpanded {...props} generation='Minecraft' path={props.id.slice('minecraft:'.length)}/> : <StandardGameExpanded {...props}/>;
+
+type SavesSort =""")
 p.write_text(s)
