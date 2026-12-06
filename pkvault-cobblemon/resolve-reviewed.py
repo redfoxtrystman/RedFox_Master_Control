@@ -196,3 +196,61 @@ def deduplicate_move_item_color(s):
         return s[:second.start()]+s[second.end()+tail.end():]
     return s[:second.start()]+s[second.end():]
 amend('frontend/src/ui/actions-panel/utils/get-action-color.ts',deduplicate_move_item_color)
+
+# Preserve all explicit JSON registrations from both sides, including custom
+# fan-game Dex DTOs. This is source-generation metadata, not a reflection fallback.
+def restore_json_registrations(s):
+    path='PKVault.Core/router/RouteJsonContext.cs'
+    baseline=subprocess.check_output(['git','-C',str(root),'show','HEAD:'+path],text=True)
+    upstream=subprocess.check_output(['git','-C',str(root),'show','v2.5.3:'+path],text=True)
+    attr=r'(?m)^\s*(\[JsonSerializable\(typeof\([^\n]+\)\)\])\s*$'
+    existing=set(re.findall(attr,s))
+    missing=[]
+    for src in (baseline,upstream):
+        for value in re.findall(attr,src):
+            if value not in existing:
+                missing.append(value)
+                existing.add(value)
+    # Explicitly retain the two custom dex responses used by the storage router.
+    for name in ('UraniumDexStateDTO','InsurgenceDexStateDTO'):
+        if re.search(r'\b(?:record|class)\s+'+name+r'\b','\n'.join(p.read_text(errors='replace') for p in (root/'PKVault.Core').rglob('*.cs'))):
+            if not re.search(r'\[JsonSerializable\(typeof\((?:[\w.]+\.)?'+name+r'\)\)\]',s+'\n'+'\n'.join(missing)):
+                missing.append('[JsonSerializable(typeof(PKVault.Core.storage.routes.'+name+'))]')
+    if missing:
+        s=once(s,'public partial class RouteJsonContext', '\n'.join(missing)+'\npublic partial class RouteJsonContext')
+    print('Restored JSON attributes:',missing)
+    return s
+amend('PKVault.Core/router/RouteJsonContext.cs',restore_json_registrations)
+
+# Capture the actual Gen-II DV conversion before generic personal-data repair.
+# For I/V, prefer an already-valid vanilla result, rather than allowing the
+# expanded Silver shiny predicate to treat a different DV signature as final.
+def normalize_unown_backward(s):
+    s=once(s,'        pk2.SetIVs(ConvertIVsToG2(utils.GetAllIVs(pk3)));',
+        '        pk2.SetIVs(ConvertIVsToG2(utils.GetAllIVs(pk3)));\n        var convertedDV = pk2.DV16;')
+    old='            Gen2ExtendedUnownShinyBridge.ApplySilverShiny(pk2, desiredForm);'
+    new='''            if (Gen2ExtendedUnownShinyBridge.CanVanillaGen2RepresentForm(desiredForm))
+            {
+                // Retain the directly converted original stats whenever they
+                // already encode the requested vanilla shiny letter.
+                pk2.DV16 = convertedDV;
+                if (!ShinyUtil.GetIsShinyGB(pk2.DV16) || pk2.Form != desiredForm)
+                    Gen2ExtendedUnownShinyBridge.ApplySilverShiny(pk2, desiredForm);
+                if (!ShinyUtil.GetIsShinyGB(pk2.DV16) || pk2.Form != desiredForm)
+                    throw new InvalidOperationException("Vanilla shiny Unown conversion failed.");
+            }
+            else
+                Gen2ExtendedUnownShinyBridge.ApplySilverShiny(pk2, desiredForm);'''
+    return once(s,old,new)
+amend('PKVault.Core/storage/services/PkmConvertService/PK3Converter.cs',normalize_unown_backward)
+
+# Guard the final legality pass against changing a valid native DV signature.
+# This also protects stock shiny Unown from changes caused by the extended rule.
+def preserve_final_unown_dv(s):
+    return once(s,'        pkmConverterUtils.FixCommonLegalityIssues(result, ctx);','''        ushort? protectedUnownDV = result is PK2 gbUnown &&
+            gbUnown.Species == (ushort)Species.Unown && gbUnown.IsShiny
+            ? gbUnown.DV16 : null;
+        pkmConverterUtils.FixCommonLegalityIssues(result, ctx);
+        if (protectedUnownDV.HasValue && result is PK2 repairedUnown)
+            repairedUnown.DV16 = protectedUnownDV.Value;''')
+amend('PKVault.Core/storage/services/PkmConvertService/PkmConvertService.cs',preserve_final_unown_dv)
