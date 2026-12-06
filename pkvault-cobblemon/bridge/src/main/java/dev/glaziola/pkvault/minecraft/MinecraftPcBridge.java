@@ -15,6 +15,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import java.io.IOException;
 import java.util.UUID;
+import java.nio.file.*;
+import net.minecraft.world.level.storage.LevelResource;
+import dev.glaziola.pkvault.bridge.VaultCustody;
+import dev.glaziola.pkvault.bridge.TransferJournal;
 
 /** First integration pass: local integrated server, PC snapshots only. */
 public final class MinecraftPcBridge {
@@ -22,7 +26,10 @@ public final class MinecraftPcBridge {
     private SnapshotEndpoint endpoint;
     private UUID worldSession;
     private int ticks;
-    public void stop(MinecraftServer server) { if(endpoint!=null) endpoint.close(); endpoint=null; worldSession=null; ticks=0; ICONS.stop(); }
+    private VaultCustody custody;
+    private UUID worldId;
+    private String transferProblem = "Read-only mode";
+    public void stop(MinecraftServer server) { if(endpoint!=null) endpoint.close(); endpoint=null; worldSession=null; ticks=0; ICONS.stop(); closeCustody(); }
     public void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(
             Commands.literal("pkvault").then(Commands.literal("link").executes(context -> {
@@ -35,17 +42,74 @@ public final class MinecraftPcBridge {
                 catch(IOException error) { player.sendSystemMessage(Component.literal("PKVault local connection could not start.")); return 0; }
                 String token=endpoint.link(player.getUUID());
                 worldSession=UUID.randomUUID(); ICONS.start(worldSession);
+                closeCustody(); openCustody(server,player);
                 refresh(server);
-                player.sendSystemMessage(Component.literal("PKVault read-only link: http://127.0.0.1:"+endpoint.port()+"/v1/pc"));
+                player.sendSystemMessage(Component.literal("PKVault local link: http://127.0.0.1:"+endpoint.port()+"/v1/pc"));
                 player.sendSystemMessage(Component.literal("Private session token: "+token+" — do not share your chat log."));
                 return 1;
             })).then(Commands.literal("unlink").executes(context -> {
                 ServerPlayer player=context.getSource().getPlayerOrException();
-                if(endpoint!=null && player.getUUID().equals(endpoint.linkedPlayer())) { endpoint.unlink(); ICONS.stop(); player.sendSystemMessage(Component.literal("PKVault unlinked.")); }
+                if(endpoint!=null && player.getUUID().equals(endpoint.linkedPlayer())) { endpoint.unlink(); ICONS.stop(); closeCustody(); player.sendSystemMessage(Component.literal("PKVault unlinked.")); }
                 return 1;
             })));
     }
-    public void tick(MinecraftServer server) { if(endpoint!=null && ++ticks % 40==0) refresh(server); }
+    public void tick(MinecraftServer server) {
+        if(endpoint==null)return;
+        var job=endpoint.transfers().poll();
+        if(job!=null) {
+            String result="UNAVAILABLE";
+            try {
+                var player=server.getPlayerList().getPlayer(job.player());
+                if(player!=null && custody!=null && player.getUUID().equals(endpoint.linkedPlayer())) {
+                    var req=job.request();
+                    var backend=new NativePcReceiptBackend(player,worldId);
+                    if(req.direction()==TransferJournal.Direction.DEPOSIT) {
+                        var pc=Cobblemon.INSTANCE.getStorage().getPC(player);
+                        var pos=new PCPosition(req.box(),req.slot());
+                        var pokemon=pc.isValidPosition(pos)?pc.get(pos):null;
+                        if(pokemon==null||!pokemon.getUuid().equals(req.pokemon()))result="REJECTED";
+                        else result=custody.deposit(req.transaction(),worldId,player.getUUID(),req.pokemon(),req.box(),req.slot(),pokemon.saveToJSON(player.registryAccess(),new JsonObject()).toString(),backend).phase().name();
+                    } else result=custody.withdraw(req.transaction(),worldId,player.getUUID(),req.pokemon(),req.box(),req.slot(),backend).phase().name();
+                }
+            } catch(IllegalArgumentException|IllegalStateException e) {result="REJECTED";}
+              catch(IOException|RuntimeException e) {result="UNKNOWN";}
+            endpoint.transfers().finish(job,result);
+            refresh(server);
+        }
+        if(++ticks%40==0)refresh(server);
+    }
+    private void closeCustody() {
+        if(custody!=null)try{custody.close();}catch(IOException ignored){}
+        custody=null;worldId=null;transferProblem="Read-only mode";
+    }
+    private void openCustody(MinecraftServer server,ServerPlayer player) {
+        // Experimental mode only. Stock NBT, same world, no custom storage.
+        if(!Boolean.getBoolean("pkvault.experimentalTransfers"))return;
+        try {
+            Path folder=server.getWorldPath(LevelResource.ROOT).resolve("pkvault-custody");
+            Files.createDirectories(folder);
+            AtomicNativePcSave.requireDirectoryDurability(folder);
+            Path id=folder.resolve("world-id");
+            if(!Files.exists(id)) {
+                Path tmp=Files.createTempFile(folder,"world-",".tmp");
+                try {
+                    Files.writeString(tmp,UUID.randomUUID().toString());
+                    try(var c=java.nio.channels.FileChannel.open(tmp,StandardOpenOption.WRITE)){c.force(true);}
+                    Files.move(tmp,id,StandardCopyOption.ATOMIC_MOVE);
+                    AtomicNativePcSave.requireDirectoryDurability(folder);
+                } finally{Files.deleteIfExists(tmp);}
+            }
+            worldId=UUID.fromString(Files.readString(id).trim());
+            var backend=new NativePcReceiptBackend(player,worldId);
+            custody=new VaultCustody(folder.resolve(player.getUUID().toString()));
+            custody.recover(worldId,player.getUUID(),backend);
+            endpoint.transfers().enable(player.getUUID());
+            transferProblem="";
+        } catch(IOException|RuntimeException e) {
+            closeCustody();
+            transferProblem="Experimental transfers unavailable for this storage backend or filesystem.";
+        }
+    }
     private JsonArray exportSpeciesRegistry(ServerPlayer player) {
         var dex = Cobblemon.INSTANCE.getPlayerDataManager().getPokedexData(player);
         JsonArray entries = new JsonArray();
@@ -90,7 +154,7 @@ public final class MinecraftPcBridge {
         UUID playerId=endpoint.linkedPlayer();
         if(playerId==null) return;
         ServerPlayer player=server.getPlayerList().getPlayer(playerId);
-        if(player==null) { endpoint.unlink(); ICONS.stop(); return; }
+        if(player==null) { endpoint.unlink(); ICONS.stop(); closeCustody(); return; }
         try {
             var pc=Cobblemon.INSTANCE.getStorage().getPC(player);
             JsonObject snapshot=new JsonObject();
@@ -118,6 +182,22 @@ public final class MinecraftPcBridge {
                 entry.add("slots",slots); boxes.add(entry);
             }
             snapshot.add("boxes",boxes);
+            snapshot.addProperty("transfersEnabled",custody!=null);
+            snapshot.addProperty("transferProblem",transferProblem);
+            JsonArray vault=new JsonArray();
+            if(custody!=null) {
+                try {
+                    for(var e:custody.available(worldId,playerId)) {
+                        JsonObject item=new JsonObject();
+                        item.addProperty("id",e.pokemon().toString());
+                        item.addProperty("sourceBox",e.box());
+                        item.addProperty("sourceSlot",e.slot());
+                        item.add("native",com.google.gson.JsonParser.parseString(e.nativePayload()));
+                        vault.add(item);
+                    }
+                } catch(IOException e) {snapshot.addProperty("transfersEnabled",false);}
+            }
+            snapshot.add("vault",vault);
             snapshot.add("speciesRegistry", exportSpeciesRegistry(player));
             JsonArray icons=new JsonArray();
             for(var icon:ICONS.snapshot(worldSession)) {

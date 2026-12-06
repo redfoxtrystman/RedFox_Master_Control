@@ -32,5 +32,16 @@ public sealed class LocalPcClient : IDisposable
             throw new InvalidOperationException("Unsupported PC bridge snapshot.");
         return root.Clone();
     }
+    public async Task<string> TransferAsync(Guid transaction, string direction, Guid pokemon, int box, int slot)
+    {
+        if (direction is not ("DEPOSIT" or "WITHDRAW") || box < 0 || slot < 0 || slot >= 30)
+            throw new ArgumentException("Invalid transfer");
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(_endpoint, "/v1/transfer"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        request.Content = new StringContent($"{transaction:D} {direction} {pokemon:D} {box} {slot}");
+        using var response = await _http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        return JsonSerializer.Deserialize<string>(await response.Content.ReadAsStringAsync()) ?? "UNKNOWN";
+    }
     public void Dispose() => _http.Dispose();
 }
