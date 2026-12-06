@@ -1,4 +1,6 @@
 import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { getStorageGetActionsQueryKey } from '../../data/sdk/storage/storage.gen';
 import { customInstance, type ResponseBack } from '../../data/mutator/custom-instance';
 import { parseRegistrySnapshot } from './registry-snapshot';
 import { groupCobblemonDex } from './group-cobblemon-dex';
@@ -57,10 +59,11 @@ function parseSnapshot(raw: string): Snapshot {
             form:typeof item.form==='string'?item.form:undefined,gender:typeof item.gender==='string'?item.gender:undefined,
             shiny:item.shiny===true,level:Number.isSafeInteger(item.level)?item.level:undefined,iconKey:typeof item.iconKey==='string'?item.iconKey:undefined});
     }
-    return { worldNotice:typeof data.worldNotice==="string"?data.worldNotice:undefined,pcAvailable:data.pcAvailable!==false,partyAvailable:data.partyAvailable!==false, nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    return { pendingNativeEdit:data.pendingNativeEdit===true,worldNotice:typeof data.worldNotice==="string"?data.worldNotice:undefined,pcAvailable:data.pcAvailable!==false,partyAvailable:data.partyAvailable!==false, nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
+    const queryClient=useQueryClient();
     const [link, setLink] = React.useState<Link | undefined>(() => { const worldPath=localStorage.getItem('pkvault-cobblemon-world'); return worldPath?{worldPath}:undefined; });
     const [snapshot, setSnapshot] = React.useState<Snapshot>();
     const [error, setError] = React.useState<string>();
@@ -112,6 +115,7 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
         try{
             const response=await customInstance<ResponseBack<string>>(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
             setSnapshot(parseSnapshot(response.data));setSelection(undefined);
+            await queryClient.invalidateQueries({queryKey:getStorageGetActionsQueryKey()});
         }catch(failure){
             setMoveError(failure instanceof Error&&'errorMessage' in failure&&typeof failure.errorMessage==='string'?failure.errorMessage:failure instanceof Error?failure.message:'Native move failed.');
         }finally{mutationRef.current=false;setMoving(false);}

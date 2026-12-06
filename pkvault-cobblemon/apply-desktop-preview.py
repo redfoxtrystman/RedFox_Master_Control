@@ -223,3 +223,22 @@ edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx','    species,
 edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx',"<Text component='b' size='lg'>#{getSpeciesNO(species)}</Text>","{species !== undefined && <Text component='b' size='lg'>#{getSpeciesNO(species)}</Text>}")
 edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx','                <UIButton\n                    component={StorageRoute.Link}','                {showDexLink && species !== undefined && <UIButton\n                    component={StorageRoute.Link}')
 edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx',"                    {t('details.dex')}\n                </UIButton>","                    {t('details.dex')}\n                </UIButton>}")
+
+# Native moves enter the existing session action history. Do not auto-write
+# them on drag. Save executes the native action, and Undo resets the preview.
+edit('PKVault.Core/db/services/SessionService.cs','        Actions.Clear();\n\n        StartTask = Task.Run','        Cobblemon.CobblemonEditSession.Reset();\n        Actions.Clear();\n\n        StartTask = Task.Run')
+edit('PKVault.Core/storage/services/ActionService.cs','        Log.Information("SAVING IN PROGRESS");','''        if(Cobblemon.CobblemonEditSession.HasPending)
+        {
+            if(sessionService.Actions.Count!=1)throw new InvalidOperationException("Native and standard edits must be saved separately.");
+            await backupService.PrepareBackupThenRun("backup_before_save",flags,async ()=>{
+                await Cobblemon.CobblemonEditSession.Commit();
+                await sessionService.StartNewSession(checkInitialActions:false,flags);
+            });
+            return flags;
+        }
+
+        Log.Information("SAVING IN PROGRESS");''')
+edit('PKVault.Core/storage/services/ActionService.cs','        async Task<DataActionPayload> applyFn(IServiceScope scope, DataUpdateFlags flags)','        if(Cobblemon.CobblemonEditSession.HasPending)throw new InvalidOperationException("Save or discard the pending Cobblemon move first.");\n        async Task<DataActionPayload> applyFn(IServiceScope scope, DataUpdateFlags flags)')
+edit('frontend/src/storage/actions/hooks/use-action-description.ts','        return switchUtil(type, {','''        if(type===DataActionType.MOVE_PKM&&parameters[7]==='COBBLEMON_NATIVE')
+            return String(parameters[0])+' · '+String(parameters[8])+' → '+String(parameters[9])+' / '+String(parameters[3])+' '+String(parameters[4]);
+        return switchUtil(type, {''')

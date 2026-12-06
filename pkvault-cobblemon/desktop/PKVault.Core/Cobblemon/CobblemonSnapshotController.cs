@@ -51,7 +51,11 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
     public async Task<string> LiveMove(CobblemonLiveMoveRequest request)
     {
         if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
-        await CobblemonLiveMove.Move(request.WorldPath, request.Session, request.Player, request.Pokemon, request.SourceBox, request.SourceSlot, request.TargetBox, request.TargetSlot);
+        var snapshot=await CobblemonWorldReader.Read(request.WorldPath);
+        if(snapshot["worldLive"]?.GetValue<bool>()!=true||snapshot["worldSession"]?.GetValue<string>()!=request.Session.ToString("D")||snapshot["playerId"]?.GetValue<string>()!=request.Player.ToString("D"))throw new InvalidOperationException("World session changed.");
+        var source=CobblemonEditSession.Source(snapshot,request.SourceBox,request.SourceSlot,request.Pokemon);
+        CobblemonEditSession.Empty(snapshot,request.TargetBox,request.TargetSlot);
+        await CobblemonEditSession.Stage(sessionService,new(request.WorldPath,request.Player,request.Pokemon,"MOVE",request.SourceBox,request.SourceSlot,request.TargetBox,request.TargetSlot,null,null,source,()=>CobblemonLiveMove.Move(request.WorldPath,request.Session,request.Player,request.Pokemon,request.SourceBox,request.SourceSlot,request.TargetBox,request.TargetSlot)));
         return await ReadWorld(request.WorldPath);
     }
 
@@ -59,8 +63,13 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
     public async Task<string> OfflineMove(CobblemonOfflineMoveRequest request)
     {
         if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
-        await CobblemonOfflineMove.Move(request.WorldPath, request.Player, request.Pokemon, request.SourceBox, request.SourceSlot, request.TargetBox, request.TargetSlot);
-        return await ReadWorld(request.WorldPath,true);
+        var snapshot=await CobblemonWorldReader.Read(request.WorldPath);
+        if(snapshot["worldLive"]?.GetValue<bool>()==true||snapshot["playerId"]?.GetValue<string>()!=request.Player.ToString("D"))throw new InvalidOperationException("Close Minecraft or select the correct player.");
+        if(request.SourceBox<0||request.TargetBox<0)throw new InvalidOperationException("Offline direct party moves are not supported yet.");
+        var source=CobblemonEditSession.Source(snapshot,request.SourceBox,request.SourceSlot,request.Pokemon);
+        CobblemonEditSession.Empty(snapshot,request.TargetBox,request.TargetSlot);
+        await CobblemonEditSession.Stage(sessionService,new(request.WorldPath,request.Player,request.Pokemon,"MOVE",request.SourceBox,request.SourceSlot,request.TargetBox,request.TargetSlot,null,null,source,()=>CobblemonOfflineMove.Move(request.WorldPath,request.Player,request.Pokemon,request.SourceBox,request.SourceSlot,request.TargetBox,request.TargetSlot)));
+        return await ReadWorld(request.WorldPath);
     }
 
     // World directories are discovered from existing SAVE_GLOBS, not another settings store.
@@ -106,7 +115,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
     public async Task<string> SharedBank()
     {
         if(!DesktopEnabled)return "[]";
-        return CobblemonWorldReader.Serialize(await CobblemonOfflineBank.SharedSlots(settingsService.GetSettings().GetStoragePath()));
+        return CobblemonWorldReader.Serialize(CobblemonEditSession.ProjectBank(await CobblemonOfflineBank.SharedSlots(settingsService.GetSettings().GetStoragePath())));
     }
 
     [HttpPost("bank")]
@@ -124,8 +133,25 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
             if((await pkmVariantLoader.GetEntitiesByBox(box.Id,request.SharedSlot.Value)).Count>0)
                 throw new InvalidOperationException("This PKVault slot is occupied by a standard Pokémon.");
         }
-        await CobblemonOfflineBank.Transfer(request.WorldPath,settingsService.GetSettings().GetStoragePath(),request.Player,request.Pokemon,request.Direction,request.Box,request.Slot,request.SharedBoxId,request.SharedSlot);
-        return await ReadWorld(request.WorldPath,true);
+        var storage=settingsService.GetSettings().GetStoragePath();
+        if(request.Direction=="RECOVER")
+        {
+            await CobblemonOfflineBank.Transfer(request.WorldPath,storage,request.Player,request.Pokemon,request.Direction,request.Box,request.Slot,request.SharedBoxId,request.SharedSlot);
+            return await ReadWorld(request.WorldPath,true);
+        }
+        var snapshot=await CobblemonWorldReader.Read(request.WorldPath);
+        await CobblemonOfflineBank.Attach(snapshot,request.WorldPath,storage);
+        if(snapshot["offlineBankEnabled"]?.GetValue<bool>()!=true||snapshot["playerId"]?.GetValue<string>()!=request.Player.ToString("D"))throw new InvalidOperationException("Native bank is unavailable. Close Minecraft and check the selected player.");
+        JsonObject source;
+        if(request.Direction=="DEPOSIT")source=CobblemonEditSession.Source(snapshot,request.Box,request.Slot,request.Pokemon);
+        else if(request.Direction=="WITHDRAW")
+        {
+            CobblemonEditSession.Empty(snapshot,request.Box,request.Slot);
+            source=(snapshot["nativeBank"] as JsonArray)?.SingleOrDefault(n=>n?["id"]?.GetValue<string>()==request.Pokemon.ToString("D"))?.AsObject()??throw new InvalidOperationException("Pokémon is not in the native bank.");
+        }
+        else throw new ArgumentException("Invalid native bank action.");
+        await CobblemonEditSession.Stage(sessionService,new(request.WorldPath,request.Player,request.Pokemon,request.Direction,request.Box,request.Slot,request.Box,request.Slot,request.SharedBoxId,request.SharedSlot,source,()=>CobblemonOfflineBank.Transfer(request.WorldPath,storage,request.Player,request.Pokemon,request.Direction,request.Box,request.Slot,request.SharedBoxId,request.SharedSlot)));
+        return await ReadWorld(request.WorldPath);
     }
 
     private async Task<string> ReadWorld(string path,bool forceOffline=false)
@@ -136,6 +162,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
             if(await CobblemonOfflineMove.InitializePc(path,owner)!=null)snapshot=await CobblemonWorldReader.Read(path,true);
         }
         await CobblemonOfflineBank.Attach(snapshot,path,settingsService.GetSettings().GetStoragePath());
+        CobblemonEditSession.ProjectWorld(path,snapshot);
         return await AddCanonical(snapshot);
     }
 

@@ -25,6 +25,7 @@ export function useNativeDragFilter(container:MoveContainerValue,ids:string[]){
     return (attached:boolean)=>{
         if(attached||mode!=='default'||!state?.snapshot||state.moving)return new Set<string>();
         const snap=state.snapshot;
+        if(snap.pendingNativeEdit)return new Set<string>();
         const id=ids.find(isNativeId);
         if(!id)return new Set<string>();
         const raw=id.slice('cobblemon:'.length);
@@ -40,7 +41,7 @@ export function useNativeMoveAdapter(){
     React.useEffect(()=>{current.current=state;},[state]);
     const canDrop=(source:MoveSource<MoveParams>,target:Slot)=>{
         const snap=current.current?.snapshot;
-        if(!snap||current.current?.moving||target.occupied||source.ids.size!==1||source.params?.attached)return false;
+        if(!snap||snap.pendingNativeEdit||current.current?.moving||target.occupied||source.ids.size!==1||source.params?.attached)return false;
         const id=[...source.ids][0];
         if(!id||!isNativeId(id))return false;
         const uuid=id.slice('cobblemon:'.length);
