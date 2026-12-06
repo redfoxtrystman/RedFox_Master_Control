@@ -230,10 +230,11 @@ edit('PKVault.Core/db/services/SessionService.cs','        Actions.Clear();\n\n 
 edit('PKVault.Core/storage/services/ActionService.cs','        Log.Information("SAVING IN PROGRESS");','''        if(Cobblemon.CobblemonEditSession.HasPending)
         {
             if(sessionService.Actions.Count!=1)throw new InvalidOperationException("Native and standard edits must be saved separately.");
-            await backupService.PrepareBackupThenRun("backup_before_save",flags,async ()=>{
-                await Cobblemon.CobblemonEditSession.Commit();
-                await sessionService.StartNewSession(checkInitialActions:false,flags);
-            });
+            // The standard backup restore does not cover native world
+            // custody files. Native writers use their own exact backups and
+            // journal; never roll back unrelated cartridge/DB files on error.
+            await Cobblemon.CobblemonEditSession.Commit();
+            await sessionService.StartNewSession(checkInitialActions:false,flags);
             return flags;
         }
 

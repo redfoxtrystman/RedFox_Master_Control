@@ -4,5 +4,6 @@
     <Compile Include="../desktop/PKVault.Core/Cobblemon/CobblemonWorldReader.cs" Link="CobblemonWorldReader.cs"/>
     <Compile Include="../desktop/PKVault.Core/Cobblemon/CobblemonOfflineMove.cs" Link="CobblemonOfflineMove.cs"/>
     <Compile Include="../desktop/PKVault.Core/Cobblemon/CobblemonOfflineBank.cs" Link="CobblemonOfflineBank.cs"/>
+    <Compile Include="../desktop/PKVault.Core/Cobblemon/CobblemonEditSession.cs" Link="CobblemonEditSession.cs"/>
   </ItemGroup>
 </Project>

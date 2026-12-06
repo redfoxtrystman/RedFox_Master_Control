@@ -82,6 +82,23 @@ try
     Check(await CobblemonOfflineMove.InitializePc(newWorld,player)==created&&File.ReadAllBytes(created!).SequenceEqual(createdBytes),"initialization never overwrites existing PC");
     var jsonPc=CobblemonWorldReader.ReadNative(CobblemonOfflineMove.EmptyPc(30,true),".json");
     Check(jsonPc["BoxCount"]!.GetValue<int>()==30&&jsonPc["Box29"]!["BoxWallpaper"]!=null&&jsonPc["BackupStore"] is JsonObject,"stock JSON initialization metadata");
+    // Test the actual staged-action adapter against a real native save:
+    // drag and undo cannot touch the bytes; only explicit commit can write.
+    var editSession=new PKVault.Core.TestSession();
+    var beforeStage=File.ReadAllBytes(initialParty);
+    var stageSource=CobblemonEditSession.Source(await CobblemonWorldReader.Read(world),-1,2,pokemon);
+    var pendingMove=new CobblemonEditSession.Change(world,player,pokemon,"DEPOSIT",-1,2,-1,2,"42",7,stageSource,()=>CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",-1,2,"42",7));
+    await CobblemonEditSession.Stage(editSession,pendingMove);
+    Check(editSession.Actions.Count==1&&editSession.Actions[0].Payload.type==PKVault.Core.DataActionType.MOVE_PKM,"native drag registers regular PKVault move action");
+    Check(File.ReadAllBytes(initialParty).SequenceEqual(beforeStage)&&(await CobblemonOfflineBank.SharedSlots(storage)).Count==0,"staging never writes party or bank");
+    var projected=await CobblemonWorldReader.Read(world);await CobblemonOfflineBank.Attach(projected,world,storage);CobblemonEditSession.ProjectWorld(world,projected);
+    Check(projected["party"]!.AsArray().Count==0&&CobblemonEditSession.ProjectBank(new JsonArray()).Count==1,"pending action previews both sides");
+    CobblemonEditSession.Reset();editSession.Actions.Clear();
+    Check(File.ReadAllBytes(initialParty).SequenceEqual(beforeStage)&&!CobblemonEditSession.HasPending,"discard keeps original save intact");
+    await CobblemonEditSession.Stage(editSession,pendingMove);
+    await CobblemonEditSession.Commit();editSession.Actions.Clear();
+    Check((await CobblemonWorldReader.Read(world))["party"]!.AsArray().Count==0&&(await CobblemonOfflineBank.SharedSlots(storage)).Count==1,"explicit commit writes the native move");
+    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"WITHDRAW",-1,2);
     File.Delete(initialParty);
     var pc=Path.Combine(pcRoot,player+".dat");File.WriteAllBytes(pc,compressed);
     var snapshot=await CobblemonWorldReader.Read(world);
