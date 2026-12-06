@@ -13,6 +13,7 @@ export const CobblemonDexList: React.FC = () => {
     const showForms = Route.useSearch({ select: s => s.showForms ?? false });
     const showGenders = Route.useSearch({ select: s => s.showGenders ?? false });
     const filters = Route.useSearch();
+    const typeNames=['normal','fighting','flying','poison','ground','rock','bug','ghost','steel','fire','water','grass','electric','psychic','ice','dragon','dark','fairy'];
     const status = filters.filterOwnedShiny === true ? 'shiny' : 'all';
     const groups = (snapshot?.groups ?? []).filter(g => !filters.filterGenerations?.length || (g.generation !== undefined && filters.filterGenerations.includes(g.generation)));
     const query = (filters.filterSpeciesName ?? '').trim().toLowerCase();
@@ -26,6 +27,8 @@ export const CobblemonDexList: React.FC = () => {
                     const pc = snapshot?.entries.filter(v => v.speciesId === s.id) ?? [];
                     const seen=details?.knowledge === 'SEEN' || details?.knowledge === 'OWNED' || pc.length>0;
                     const caught=details?.knowledge === 'OWNED' || pc.length>0;
+                    if(filters.filterTypes?.length && !filters.filterTypes.every(t=>[...(details?.types??[]),...(details?.forms.flatMap(f=>f.types??[])??[])].some(n=>n.toLowerCase()===typeNames[t])))return false;
+                    if(filters.filterAlpha!==undefined && pc.some(v=>v.aspects?.includes('alpha'))!==filters.filterAlpha)return false;
                     if (filters.filterSeen !== undefined && seen !== filters.filterSeen) return false;
                     if (filters.filterCaught !== undefined && caught !== filters.filterCaught) return false;
                     if (filters.filterOwned !== undefined && (pc.length>0) !== filters.filterOwned) return false;

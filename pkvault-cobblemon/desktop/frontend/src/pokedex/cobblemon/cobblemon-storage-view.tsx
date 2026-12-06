@@ -9,7 +9,7 @@ import { CobblemonDexIcon } from './cobblemon-dex-icon';
 /** Native Cobblemon PC panel within the ordinary two-panel Storage page.
  * Do not pretend native Cobblemon UUIDs are PKHeX save IDs. */
 export const CobblemonStorageView: React.FC = () => {
-    const {snapshot,error,worldPath,moveOffline}=useCobblemonDex();
+    const {snapshot,error,worldPath,movePokemon}=useCobblemonDex();
     const [box,setBox]=React.useState('0');
     const [selected,setSelected]=React.useState<string>();
     const [moving,setMoving]=React.useState(false);
@@ -33,18 +33,18 @@ export const CobblemonStorageView: React.FC = () => {
             <Grid columns={6} gap={4}>{Array.from({length:30},(_,slot)=>{
                 const entry=entries.find(e=>e.slot===slot);
                 const species=snapshot.species.find(s=>s.id===entry?.speciesId);
-                return <Grid.Col span={1} key={slot}><Box component='button' type='button' draggable={!!entry&&!snapshot.worldLive&&!moving}
+                return <Grid.Col span={1} key={slot}><Box component='button' type='button' draggable={!!entry&&!moving}
                     onDragStart={e=>{if(entry){setSelected(entry.id);e.dataTransfer.setData('application/x-pkvault-cobblemon',entry.id);}}}
-                    onDragOver={e=>{if(!entry&&!snapshot.worldLive&&!moving)e.preventDefault();}}
-                    onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('application/x-pkvault-cobblemon');if(id)setSelected(id);const source=snapshot.entries.find(x=>x.id===id);if(!entry&&source&&current&&!snapshot.worldLive&&!moving){setMoving(true);setMoveError(undefined);void moveOffline(source,current.index,slot).then(()=>setSelected(undefined)).catch((err:unknown)=>setMoveError(err instanceof Error?err.message:'Move failed.')).finally(()=>setMoving(false));}}}
-                    onClick={()=>{if(entry){setSelected(entry.id);return;}if(mon&&current&&!snapshot.worldLive&&!moving){setMoving(true);setMoveError(undefined);void moveOffline(mon,current.index,slot).then(()=>setSelected(undefined)).catch((err:unknown)=>setMoveError(err instanceof Error?err.message:'Move failed.')).finally(()=>setMoving(false));}}}
+                    onDragOver={e=>{if(!entry&&!moving)e.preventDefault();}}
+                    onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('application/x-pkvault-cobblemon');if(id)setSelected(id);const source=snapshot.entries.find(x=>x.id===id);if(!entry&&source&&current&&!moving){setMoving(true);setMoveError(undefined);void movePokemon(source,current.index,slot).then(()=>setSelected(undefined)).catch((err:unknown)=>setMoveError(err instanceof Error?err.message:'Move failed.')).finally(()=>setMoving(false));}}}
+                    onClick={()=>{if(entry){setSelected(entry.id);return;}if(mon&&current&&!moving){setMoving(true);setMoveError(undefined);void movePokemon(mon,current.index,slot).then(()=>setSelected(undefined)).catch((err:unknown)=>setMoveError(err instanceof Error?err.message:'Move failed.')).finally(()=>setMoving(false));}}}
                     aria-label={entry?species?.name??entry.speciesId:'Empty slot '+(slot+1)}
                     style={{width:'100%',minHeight:64,border:'1px solid var(--mantine-color-default-border)',borderRadius:4,background:selected&&selected===entry?.id?'var(--mantine-color-blue-light)':'transparent',color:'inherit',cursor:entry?'pointer':'default'}}>
                     {entry?<Stack align='center' gap={0}><CobblemonDexIcon icon={snapshot.icons.get(entry.iconKey??entry.speciesId)} revealed/><Text size='xs' truncate maw='100%'>{species?.name??entry.speciesId}</Text><Text size='xs'>Lv. {entry.level??'?'} {entry.shiny?'★':''}</Text></Stack>:<Text c='dimmed' size='xs'>{slot+1}</Text>}
                 </Box></Grid.Col>;
             })}</Grid>
             {mon && <Stack mt='sm' gap={2}><Text fw={600}>{snapshot.species.find(s=>s.id===mon.speciesId)?.name??mon.speciesId}</Text><Text size='xs'>Level {mon.level??'?'} · {mon.form??'Standard'} · {mon.gender??'Unknown'}{mon.shiny?' · Shiny':''}</Text><Text size='xs' c='dimmed'>{mon.id}</Text></Stack>}
-            <Text size='xs' c='dimmed' mt='sm'>{snapshot.worldLive?'Live PC inspection. Close the world to rearrange its saved PC.':'Select or drag a Pokémon to an empty slot. A backup is created before every offline move.'}</Text>
+            <Text size='xs' c='dimmed' mt='sm'>{snapshot.worldLive?'Move Pokémon through Minecraft’s native PC. Unpause the game to confirm changes.':'Select or drag a Pokémon to an empty slot. A backup is created before every offline move.'}</Text>
         </>}
     </UIStoragePanel>;
 };

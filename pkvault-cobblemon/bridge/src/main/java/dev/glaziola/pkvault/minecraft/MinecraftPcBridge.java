@@ -93,7 +93,14 @@ public final class MinecraftPcBridge {
             endpoint.transfers().finish(job,result);
             refresh(server);
         }
-        if(++ticks%40==0)refresh(server);
+        ++ticks;
+        if(ticks%10==0&&worldSnapshot!=null&&worldSession!=null){
+            var player=server.getPlayerList().getPlayer(endpoint.linkedPlayer());
+            if(player!=null)try{
+                if(WorldPcMove.tick(worldSnapshot.getParent(),worldSession,player))refresh(server);
+            }catch(IOException|RuntimeException e){LOG.warn("Could not process local PC move",e);}
+        }
+        if(ticks%40==0)refresh(server);
     }
     private void closeCustody() {
         if(custody!=null)try{custody.close();}catch(IOException ignored){}
@@ -136,6 +143,7 @@ public final class MinecraftPcBridge {
             entry.addProperty("name", species.getName());
             entry.addProperty("nationalPokedexNumber", species.getNationalPokedexNumber());
             entry.addProperty("implemented", species.getImplemented());
+            JsonArray speciesTypes=new JsonArray();speciesTypes.add(species.getPrimaryType().getName());if(species.getSecondaryType()!=null)speciesTypes.add(species.getSecondaryType().getName());entry.add("types",speciesTypes);
             entry.addProperty("knowledge", dex.getHighestKnowledgeForSpecies(species.getResourceIdentifier()).name());
             JsonArray labels = new JsonArray();
             species.getLabels().stream().sorted().forEach(labels::add);
@@ -150,6 +158,7 @@ public final class MinecraftPcBridge {
                 formIndex++;
                 JsonObject f = new JsonObject();
                 f.addProperty("name", form.getName());
+                JsonArray types=new JsonArray();types.add(form.getPrimaryType().getName());if(form.getSecondaryType()!=null)types.add(form.getSecondaryType().getName());f.add("types",types);
                 var record=dex.getSpeciesRecord(species.getResourceIdentifier());
                 var formRecord=record==null ? null : record.getFormRecord(form.getName());
                 f.addProperty("knowledge", formRecord==null ? "UNREGISTERED" : formRecord.getKnowledge().name());
@@ -192,6 +201,7 @@ public final class MinecraftPcBridge {
                     slot.addProperty("gender",pokemon.getGender().name());
                     slot.addProperty("shiny",pokemon.getShiny());
                     slot.addProperty("level",pokemon.getLevel());
+                    JsonArray nativeAspects=new JsonArray();pokemon.getAspects().stream().sorted().forEach(nativeAspects::add);slot.add("aspects",nativeAspects);
                     slot.addProperty("iconKey","owned:"+pokemon.getUuid());
                     ICONS.request(worldSession,"owned:"+pokemon.getUuid(),pokemon.getSpecies().getResourceIdentifier().toString(),java.util.Set.copyOf(pokemon.getAspects()));
                     slot.add("native",pokemon.saveToJSON(player.registryAccess(),new JsonObject())); slots.add(slot);

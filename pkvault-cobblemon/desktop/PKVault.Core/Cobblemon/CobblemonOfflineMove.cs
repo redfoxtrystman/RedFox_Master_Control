@@ -56,7 +56,8 @@ internal static class CobblemonOfflineMove
                     after=output.ToArray();
                 }
                 // Recheck source immediately before replacement, while world is locked.
-                if(!before.AsSpan().SequenceEqual(await ReadBounded(file)))throw new InvalidOperationException("PC changed during editing; reload before retrying.");
+                var currentBytes=await ReadBounded(file);
+                if(!before.AsSpan().SequenceEqual(currentBytes))throw new InvalidOperationException("PC changed during editing; reload before retrying.");
                 string backup=file+".pkvault-"+DateTime.UtcNow.ToString("yyyyMMddHHmmssfff")+"-"+Guid.NewGuid().ToString("N")+".bak";
                 string temp=file+".pkvault-"+Guid.NewGuid().ToString("N")+".tmp";
                 try
