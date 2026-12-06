@@ -76,3 +76,13 @@ edit('frontend/src/pages/saves.tsx','                    storages: [','         
 edit('frontend/src/pages/storage.tsx','left={<StoragePanelWrapperDetails />}','left={cobblemon ? <CobblemonBankPanel /> : <StoragePanelWrapperDetails />}')
 edit('frontend/src/pages/storage.tsx','middle={<StorageContentMiddle />}','middle={cobblemon ? null : <StorageContentMiddle />}')
 # Normal game lists and their customized fork behavior remain untouched.
+
+# The existing Settings save-directory result list recognizes Minecraft worlds.
+# Do not pass level.dat to PKHeX's file scanner or change its matcher.
+edit('PKVault.Core/settings/routes/SettingsRoute.cs', '        var results = fileIOService.Matcher.SearchPaths(globs);', '''        var results = fileIOService.Matcher.SearchPaths(globs);
+        if (CobblemonSnapshotController.DesktopEnabled)
+            foreach (var world in CobblemonSnapshotController.DiscoverWorlds(globs))
+            {
+                var path = world!.GetValue<string>();
+                if (!results.Contains(path)) results.Add(path);
+            }''')

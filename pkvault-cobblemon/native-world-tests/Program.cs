@@ -45,6 +45,12 @@ try
     File.WriteAllBytes(Path.Combine(world,"level.dat"),[1]);File.WriteAllBytes(Path.Combine(world,"session.lock"),new byte[3]);
     var empty=await CobblemonWorldReader.Read(world);
     Check(empty["boxes"]!.AsArray().Count==0&&empty["pcAvailable"]!.GetValue<bool>()==false,"empty world is accessible before PC creation");
+    var initialPartyRoot=Path.Combine(world,"pokemon","playerpartystore");Directory.CreateDirectory(initialPartyRoot);
+    var initialParty=Path.Combine(initialPartyRoot,player+".json");
+    File.WriteAllText(initialParty,new JsonObject{["SlotCount"]=6,["Slot2"]=new JsonObject{["UUID"]=pokemon.ToString(),["Species"]="addon:unknown_mon",["Level"]=42,["Shiny"]=true}}.ToJsonString());
+    var partyOnly=await CobblemonWorldReader.Read(world);
+    Check(partyOnly["boxes"]!.AsArray().Count==0&&partyOnly["party"]!.AsArray()[0]!["index"]!.GetValue<int>()==2&&partyOnly["playerId"]!.GetValue<string>()==player.ToString(),"party visible without PC data");
+    File.Delete(initialParty);
     var pc=Path.Combine(pcRoot,player+".dat");File.WriteAllBytes(pc,compressed);
     var snapshot=await CobblemonWorldReader.Read(world);
     Check(snapshot["boxes"]!.AsArray()[0]!["slots"]!.AsArray().Count==1,"native PC folder read without mod");

@@ -47,7 +47,7 @@ internal static class CobblemonWorldReader
         }
         var owner = cache?["playerId"]?.GetValue<string>();
         var selected = files.Where(f => string.Equals(Path.GetFileNameWithoutExtension(f), owner, StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (selected.Length == 0) selected = files.ToArray();
+        if (selected.Length == 0 && string.IsNullOrEmpty(owner)) selected = files.ToArray();
         // A valid Minecraft world is a save even before Cobblemon creates a PC.
         // Never guess the owner or write a fabricated store.
         var filePath = selected.Length == 1 ? selected[0] : null;
