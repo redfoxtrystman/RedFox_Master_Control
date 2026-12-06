@@ -132,3 +132,39 @@ swap("type SavesSort =", """const GameExpanded: React.FC<React.ComponentProps<ty
 
 type SavesSort =""")
 p.write_text(s)
+
+# Native custody occupies existing bank coordinates, never a fake PKHeX PKM.
+# Guard regular insertion, update, deletion and resize at the common loaders.
+p=root/'PKVault.Core/db/loader/PkmVariantLoader.cs'
+s=p.read_text()
+def replace_once(old,new):
+    global s
+    if s.count(old)!=1: raise RuntimeError('Shared bank guard anchor: '+old)
+    s=s.replace(old,new,1)
+replace_once('    private readonly string appPath;','    private readonly string appPath;\n    private readonly string nativeStoragePath;')
+replace_once('        appPath = settings.AppDirectory;','        appPath = settings.AppDirectory;\n        nativeStoragePath = settings.GetStoragePath();')
+replace_once('        var box = payload.Box;','        var box = payload.Box;\n        await Cobblemon.CobblemonOfflineBank.GuardSharedSlot(nativeStoragePath,box.Id,payload.BoxSlot);')
+replace_once('    public async Task UpdateEntity(PkmVariantEntity entity, BoxDTO? box = null)\n    {','    public async Task UpdateEntity(PkmVariantEntity entity, BoxDTO? box = null)\n    {\n        await Cobblemon.CobblemonOfflineBank.GuardSharedSlot(nativeStoragePath,entity.BoxId,entity.BoxSlot);')
+p.write_text(s)
+p=root/'PKVault.Core/db/loader/BoxLoader.cs'
+s=p.read_text()
+replace_once('    public override async Task DeleteEntity(BoxEntity entity)\n    {','''    public override async Task UpdateEntity(BoxEntity entity)
+    {
+        var settings=sp.GetService<ISettingsService>();
+        if(settings!=null)await Cobblemon.CobblemonOfflineBank.GuardSharedBox(settings.GetSettings().GetStoragePath(),entity.Id,entity.Type==BoxType.Box?entity.SlotCount:null);
+        await base.UpdateEntity(entity);
+    }
+
+    public override async Task DeleteEntity(BoxEntity entity)
+    {
+        var settings=sp.GetService<ISettingsService>();
+        if(settings!=null)await Cobblemon.CobblemonOfflineBank.GuardSharedBox(settings.GetSettings().GetStoragePath(),entity.Id);''')
+p.write_text(s)
+# Serialize desktop mutation routes so a normal staged move cannot race the
+# native bank occupancy check. GET requests stay concurrent.
+p=root/'PKVault.Core/router/CoreRouter.cs'
+s=p.read_text()
+replace_once('    public readonly IEnumerable<CoreRoute> Routes = GetAllRoutes();','    public readonly IEnumerable<CoreRoute> Routes = GetAllRoutes();\n    private static readonly SemaphoreSlim NativeMutationGate = new(1,1);')
+replace_once('        var queries = HttpUtility.ParseQueryString(queriesString);','        var queries = HttpUtility.ParseQueryString(queriesString);\n        bool gate = CobblemonSnapshotController.DesktopEnabled && httpMethod != "GET";\n        if(gate)await NativeMutationGate.WaitAsync();')
+replace_once('            sw.Stop();','            if(gate)NativeMutationGate.Release();\n            sw.Stop();')
+p.write_text(s)

@@ -67,16 +67,22 @@ try
     snapshot=await CobblemonWorldReader.Read(world);
     Check(snapshot["boxes"]!.AsArray()[1]!["slots"]!.AsArray()[0]!["index"]!.GetValue<int>()==29,"locked offline filesystem move");
     Check(Directory.EnumerateFiles(pcRoot,"*.bak").Any(),"offline PC backup retained");
-    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",1,29);
+    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",1,29,"42",7);
     snapshot=await CobblemonWorldReader.Read(world);
     await CobblemonOfflineBank.Attach(snapshot,world,storage);
     Check(snapshot["boxes"]!.AsArray()[1]!["slots"]!.AsArray().Count==0&&snapshot["nativeBank"]!.AsArray().Count==1,"deposit removes PC record and adds bank record");
     Check(File.Exists(pc+".old")&&File.ReadAllBytes(pc+".old").SequenceEqual(File.ReadAllBytes(pc)),"native fallback matches committed PC");
     Check(snapshot["nativeBank"]![0]!["payload"]==null,"raw custody payload stays out of frontend");
+    var shared=await CobblemonOfflineBank.SharedSlots(storage);
+    Check(shared.Count==1&&shared[0]!["sharedBoxId"]!.GetValue<string>()=="42"&&shared[0]!["sharedSlot"]!.GetValue<int>()==7&&shared[0]!["payload"]==null,"native Pokémon occupies actual PKVault box coordinate");
+    try{await CobblemonOfflineBank.GuardSharedSlot(storage,"42",7);throw new Exception("reserved slot accepted");}catch(InvalidOperationException){Check(true,"normal Pokémon cannot overwrite a native slot");}
+    try{await CobblemonOfflineBank.GuardSharedBox(storage,"42",7);throw new Exception("resize accepted");}catch(InvalidOperationException){Check(true,"box resize cannot orphan native Pokémon");}
+    await CobblemonOfflineBank.GuardSharedSlot(storage,"42",8);
     await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"WITHDRAW",0,0);
     snapshot=await CobblemonWorldReader.Read(world);await CobblemonOfflineBank.Attach(snapshot,world,storage);
     Check(snapshot["nativeBank"]!.AsArray().Count==0&&snapshot["boxes"]!.AsArray()[0]!["slots"]!.AsArray().Count==1,"withdraw moves native record back");
     Check(CobblemonOfflineMove.Decompress(File.ReadAllBytes(pc)).SequenceEqual(original),"bank round trip preserves exact NBT data");
+    Check((await CobblemonOfflineBank.SharedSlots(storage)).Count==0,"withdraw releases shared slot");
     // Create a party duplicate and verify that custody refuses it.
     var partyRoot=Path.Combine(world,"pokemon","playerpartystore");Directory.CreateDirectory(partyRoot);
     File.WriteAllBytes(Path.Combine(partyRoot,player+".dat"),compressed);

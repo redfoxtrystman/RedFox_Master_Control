@@ -86,6 +86,51 @@ internal static class CobblemonOfflineBank
         }
         throw new InvalidOperationException("An interrupted native bank transaction needs manual recovery. The journal and PC backup are retained; no Pokémon were overwritten.");
     }
+    // Native payloads keep their original format and owner. Their shared box
+    // coordinate is in the same namespace as PKVault's normal BoxEntity IDs.
+    // Include staged journal records when checking reservations, so an
+    // interrupted two-file move cannot free a slot prematurely.
+    public static async Task<JsonArray> SharedSlots(string storage,bool reservations=false)
+    {
+        var result=new JsonArray();
+        var root=Path.Combine(storage,"cobblemon");
+        if(!Directory.Exists(root))return result;
+        if((File.GetAttributes(root)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Linked native bank root.");
+        foreach(var folder in Directory.EnumerateDirectories(root))
+        {
+            if(Path.GetFileName(folder).Length!=64)continue;
+            if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Linked native bank folder.");
+            var entries=ParseBank(await ReadBank(Path.Combine(folder,"vault.json")));
+            var pending=Path.Combine(folder,"pending.json");
+            var interrupted=File.Exists(pending);
+            if(reservations&&interrupted)
+            {
+                var journal=JsonNode.Parse(await ReadBank(pending))!.AsObject();
+                var staged=Convert.FromBase64String(journal["nextBank"]!.GetValue<string>());
+                if(Digest(staged)!=journal["bankAfter"]!.GetValue<string>())throw new InvalidDataException("Damaged native bank journal.");
+                foreach(var node in ParseBank(staged))entries.Add(node!.DeepClone());
+            }
+            foreach(var node in entries)
+            {
+                if(node?["sharedBoxId"] is not JsonValue box||!box.TryGetValue<string>(out var boxId)||node["sharedSlot"] is not JsonValue pos||!pos.TryGetValue<int>(out var slot))continue;
+                if(string.IsNullOrWhiteSpace(boxId)||slot<0||slot>=300)throw new InvalidDataException("Invalid shared native slot.");
+                var item=node.DeepClone().AsObject();
+                item.Remove("payload");item["pending"]=interrupted;
+                result.Add(item);
+            }
+        }
+        return result;
+    }
+    public static async Task GuardSharedSlot(string storage,string boxId,int slot)
+    {
+        if((await SharedSlots(storage,true)).Any(n=>n!["sharedBoxId"]!.GetValue<string>()==boxId&&n["sharedSlot"]!.GetValue<int>()==slot))
+            throw new InvalidOperationException("This PKVault slot contains a native Cobblemon Pokémon.");
+    }
+    public static async Task GuardSharedBox(string storage,string boxId,int? slotCount=null)
+    {
+        if((await SharedSlots(storage,true)).Any(n=>n!["sharedBoxId"]!.GetValue<string>()==boxId&&(!slotCount.HasValue||n["sharedSlot"]!.GetValue<int>()>=slotCount.Value)))
+            throw new InvalidOperationException("Move the native Cobblemon Pokémon before deleting or resizing this box.");
+    }
     public static async Task Attach(JsonObject snapshot,string world,string storage)
     {
         if(!Guid.TryParse(snapshot["playerId"]?.GetValue<string>(),out var player))return;
@@ -113,7 +158,7 @@ internal static class CobblemonOfflineBank
             snapshot["offlineBankEnabled"]=false;snapshot["bankProblem"]="A native bank UUID also exists in the PC. Resolve the conflict before moving Pokémon.";
         }
     }
-    public static async Task Transfer(string path,string storage,Guid player,Guid pokemon,string direction,int box,int slot)
+    public static async Task Transfer(string path,string storage,Guid player,Guid pokemon,string direction,int box,int slot,string? sharedBoxId=null,int? sharedSlot=null)
     {
         if(!Path.IsPathFullyQualified(path)||player==Guid.Empty||pokemon==Guid.Empty||direction is not ("DEPOSIT" or "WITHDRAW" or "RECOVER")||
             box<0||slot is <0 or >=30)throw new ArgumentException("Invalid native bank transfer.");
@@ -146,6 +191,11 @@ internal static class CobblemonOfflineBank
                 if(direction=="DEPOSIT")
                 {
                     if(stored!=null)throw new InvalidOperationException("That Pokémon is already in the bank.");
+                    if(sharedBoxId!=null)
+                    {
+                        if(!sharedSlot.HasValue||sharedSlot.Value<0||sharedSlot.Value>=300)throw new ArgumentException("Invalid shared bank slot.");
+                        await GuardSharedSlot(storage,sharedBoxId,sharedSlot.Value);
+                    }
                     var source=slots.SingleOrDefault(s=>s.box==box&&s.slot["index"]!.GetValue<int>()==slot&&s.slot["id"]!.GetValue<string>()==id).slot;
                     if(source==null)throw new InvalidOperationException("PC changed. Reload before depositing.");
                     byte[] payload;
@@ -159,6 +209,11 @@ internal static class CobblemonOfflineBank
                     }
                     var entry=source.DeepClone().AsObject();entry.Remove("native");entry.Remove("index");
                     entry["sourceBox"]=box;entry["sourceSlot"]=slot;entry["format"]=format;entry["payload"]=Convert.ToBase64String(payload);
+                    if(sharedBoxId!=null)
+                    {
+                        entry["sharedBoxId"]=sharedBoxId;entry["sharedSlot"]=sharedSlot!.Value;
+                        entry["worldPath"]=world;entry["playerId"]=player.ToString("D");
+                    }
                     vault.Add(entry);
                 }
                 else

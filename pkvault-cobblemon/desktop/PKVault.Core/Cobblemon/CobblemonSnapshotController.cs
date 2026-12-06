@@ -8,14 +8,14 @@ namespace PKVault.Core;
 
 public record CobblemonSnapshotRequest(int Port, string Token);
 public record CobblemonWorldRequest(string WorldPath);
-public record CobblemonBankRequest(string WorldPath, Guid Player, Guid Pokemon, string Direction, int Box, int Slot);
+public record CobblemonBankRequest(string WorldPath, Guid Player, Guid Pokemon, string Direction, int Box, int Slot, string? SharedBoxId=null, int? SharedSlot=null);
 public record CobblemonLiveMoveRequest(string WorldPath, Guid Session, Guid Player, Guid Pokemon, int SourceBox, int SourceSlot, int TargetBox, int TargetSlot);
 public record CobblemonOfflineMoveRequest(string WorldPath, Guid Player, Guid Pokemon, int SourceBox, int SourceSlot, int TargetBox, int TargetSlot);
 
 public record CobblemonTransferRequest(int Port, string Token, Guid Transaction, string Direction, Guid Pokemon, int Box, int Slot);
 
 [Route("api/cobblemon")]
-public sealed class CobblemonSnapshotController(ISettingsService settingsService)
+public sealed class CobblemonSnapshotController(ISettingsService settingsService, ISessionService sessionService, IBoxLoader boxLoader, IPkmVariantLoader pkmVariantLoader, IBankLoader bankLoader)
 {
     // Only the desktop host opts in. No remote/backend hosting by default.
     public static bool DesktopEnabled { get; set; }
@@ -102,11 +102,29 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
         return await ReadWorld(request.WorldPath);
     }
 
+    [HttpGet("shared-bank")]
+    public async Task<string> SharedBank()
+    {
+        if(!DesktopEnabled)return "[]";
+        return CobblemonWorldReader.Serialize(await CobblemonOfflineBank.SharedSlots(settingsService.GetSettings().GetStoragePath()));
+    }
+
     [HttpPost("bank")]
     public async Task<string> Bank(CobblemonBankRequest request)
     {
         if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
-        await CobblemonOfflineBank.Transfer(request.WorldPath,settingsService.GetSettings().GetStoragePath(),request.Player,request.Pokemon,request.Direction,request.Box,request.Slot);
+        if(!sessionService.HasEmptyActionList())throw new InvalidOperationException("Save or cancel ordinary PKVault changes before moving native Pokémon.");
+        if(request.Direction=="DEPOSIT"&&request.SharedBoxId!=null)
+        {
+            var box=await boxLoader.GetDto(request.SharedBoxId)??throw new ArgumentException("PKVault box no longer exists.");
+            if(box.Type!=BoxType.Box||!request.SharedSlot.HasValue||request.SharedSlot.Value<0||request.SharedSlot.Value>=box.SlotCount||box.BankId==null)
+                throw new ArgumentException("Select an empty Pokémon slot in a normal PKVault box.");
+            var bank=await bankLoader.GetEntityRequired(box.BankId);
+            if(bank.IsExternal)throw new ArgumentException("External banks cannot contain native Pokémon.");
+            if((await pkmVariantLoader.GetEntitiesByBox(box.Id,request.SharedSlot.Value)).Count>0)
+                throw new InvalidOperationException("This PKVault slot is occupied by a standard Pokémon.");
+        }
+        await CobblemonOfflineBank.Transfer(request.WorldPath,settingsService.GetSettings().GetStoragePath(),request.Player,request.Pokemon,request.Direction,request.Box,request.Slot,request.SharedBoxId,request.SharedSlot);
         return await ReadWorld(request.WorldPath,true);
     }
 
