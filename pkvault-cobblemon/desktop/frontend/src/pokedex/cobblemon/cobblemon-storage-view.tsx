@@ -16,9 +16,9 @@ export const CobblemonStorageView: React.FC = () => {
     const entries=snapshot?.entries.filter(e=>e.box===current?.index)??[];
     const selected=snapshot?.entries.find(e=>selection?.origin==='pc'&&e.id===selection.id);
     const place=(slot:number,origin:'pc'|'bank',id:string)=>{
-        if(!snapshot||!current||moving||entries.some(e=>e.slot===slot))return;
+        if(!snapshot||!current||moving||entries.some(e=>e.slot===slot)||(!snapshot.pcAvailable&&current.index>=0))return;
         if(origin==='bank'){
-            if(snapshot.offlineBankEnabled)void bankTransfer('WITHDRAW',id,current.index,slot);
+            if(current.index>=0&&snapshot.offlineBankEnabled)void bankTransfer('WITHDRAW',id,current.index,slot);
             return;
         }
         const source=snapshot.entries.find(x=>x.id===id);
@@ -28,16 +28,17 @@ export const CobblemonStorageView: React.FC = () => {
         gameTabs={<Group px='sm' py='xs'><Text fw={600}>Minecraft / Cobblemon</Text>
             <UIButton name='normal-storage' controlLabel='Choose another save' variant='default' onClick={()=>navigate({search:s=>({...s,cobblemon:false,selected:undefined})})}>Other saves</UIButton>
         </Group>}
-        header={<Group px='sm'><Select label='PC box' value={current?String(current.index):null} allowDeselect={false}
+        header={<Group px='sm'><Select label='Storage box' value={current?String(current.index):null} allowDeselect={false}
             data={snapshot?.boxes.map(b=>({value:String(b.index),label:b.name}))??[]} onChange={v=>setBox(v??'0')}/></Group>}
-        footer={<Stack gap={2}><UIStoragePanelFooter boxSize={30} pkmCount={entries.length} pkmTotalCount={snapshot?.entries.length??0}/>
+        footer={<Stack gap={2}><UIStoragePanelFooter boxSize={current?.index===-1?6:30} pkmCount={entries.length} pkmTotalCount={snapshot?.entries.length??0}/>
             <Text size='xs' truncate title={worldPath}>{snapshot?.worldLive?'Live world':'Saved PC'} · {worldPath}</Text></Stack>}>
+        {snapshot?.worldNotice && <Alert color='blue'>{snapshot.worldNotice}</Alert>}
         {error && <Alert color='red'>{error}</Alert>}
         {moveError && <Alert color='red'>{moveError}</Alert>}
         {!snapshot && !error && <Text>Select a Minecraft world in Saves.</Text>}
         {snapshot && <>
             <Group gap='sm' mx='auto' w='fit-content' style={{display:'grid',gridTemplateColumns:'repeat(6,1fr)'}}>
-                {Array.from({length:30},(_,slot)=>{
+                {Array.from({length:current?.index===-1?6:30},(_,slot)=>{
                     const entry=entries.find(e=>e.slot===slot);
                     const species=snapshot.species.find(s=>s.id===entry?.speciesId);
                     return <UIStorageItemBase key={slot} label={entry?species?.name??entry.speciesId:undefined}

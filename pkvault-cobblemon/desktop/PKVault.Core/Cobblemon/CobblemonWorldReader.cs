@@ -48,11 +48,25 @@ internal static class CobblemonWorldReader
         var owner = cache?["playerId"]?.GetValue<string>();
         var selected = files.Where(f => string.Equals(Path.GetFileNameWithoutExtension(f), owner, StringComparison.OrdinalIgnoreCase)).ToArray();
         if (selected.Length == 0) selected = files.ToArray();
-        if (selected.Length != 1)
-            throw new InvalidOperationException(selected.Length == 0 ? "No stock Cobblemon PC file found in pokemon/pcstore. Open this world once with the updated bridge." : "Multiple PC files found. Open this world with the updated bridge to identify the local player's PC.");
-        var filePath = selected[0];
-        var bytes = await ReadLimited(filePath);
-        var pc = ReadNative(bytes,Path.GetExtension(filePath));
+        // A valid Minecraft world is a save even before Cobblemon creates a PC.
+        // Never guess the owner or write a fabricated store.
+        var filePath = selected.Length == 1 ? selected[0] : null;
+        if (filePath != null) owner = Path.GetFileNameWithoutExtension(filePath);
+        var partyFiles = new List<string>();
+        foreach(var name in new[]{"playerpartystore","partystore"})
+        {
+            var dir=Path.Combine(world,"pokemon",name);
+            if(!Directory.Exists(dir) || (File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)continue;
+            foreach(var folder in Directory.EnumerateDirectories(dir).Where(d=>Path.GetFileName(d).Length==2 && (File.GetAttributes(d)&FileAttributes.ReparsePoint)==0).Take(256).Prepend(dir))
+            foreach(var file in Directory.EnumerateFiles(folder))
+            {
+                if(Guid.TryParse(Path.GetFileNameWithoutExtension(file),out _) && Path.GetExtension(file) is ".dat" or ".json" && (File.GetAttributes(file)&FileAttributes.ReparsePoint)==0)partyFiles.Add(file);
+                if(partyFiles.Count>2048)throw new InvalidDataException("Too many party files.");
+            }
+        }
+        if(string.IsNullOrEmpty(owner) && selected.Length==0 && partyFiles.Count==1)owner=Path.GetFileNameWithoutExtension(partyFiles[0]);
+        var matchingParty=partyFiles.Where(f=>string.Equals(Path.GetFileNameWithoutExtension(f),owner,StringComparison.OrdinalIgnoreCase)).ToArray();
+        var pc = filePath==null ? new JsonObject { ["BoxCount"]=0 } : ReadNative(await ReadLimited(filePath),Path.GetExtension(filePath));
         var count = pc["BoxCount"]?.GetValue<int>() ?? throw new InvalidDataException("Missing PC BoxCount.");
         if (count < 0 || count > 10000) throw new InvalidDataException("Invalid PC box count.");
         var boxes = new JsonArray();
@@ -74,8 +88,23 @@ internal static class CobblemonWorldReader
             }
             boxes.Add(new JsonObject { ["index"]=b, ["name"]=box["BoxName"]?.DeepClone(), ["slots"]=slots });
         }
+        var partySlots=new JsonArray();
+        if(matchingParty.Length==1)
+        {
+            var party=ReadNative(await ReadLimited(matchingParty[0]),Path.GetExtension(matchingParty[0]));
+            for(var i=0;i<6;i++)
+            {
+                if(party["Slot"+i] is not JsonObject mon)continue;
+                var uuid=ReadUuid(mon["UUID"]);
+                if(!ids.Add(uuid))throw new InvalidDataException("Duplicate Pokémon UUID across PC and party.");
+                var species=mon["Species"]?.GetValue<string>()??throw new InvalidDataException("Missing party species.");
+                var shiny=mon["Shiny"] is JsonValue val&&(val.TryGetValue<bool>(out var flag)?flag:val.TryGetValue<int>(out var num)&&num!=0);
+                partySlots.Add(new JsonObject{["id"]=uuid.ToString(),["index"]=i,["speciesId"]=species,["form"]=mon["FormId"]?.DeepClone(),["gender"]=mon["Gender"]?.DeepClone(),["level"]=mon["Level"]?.DeepClone(),["shiny"]=shiny,["native"]=mon.DeepClone()});
+            }
+        }
         return new JsonObject { ["schema"]=1, ["mode"]="read-only", ["worldLive"]=false,
-            ["playerId"]=Path.GetFileNameWithoutExtension(filePath), ["boxes"]=boxes,
+            ["playerId"]=owner??"", ["boxes"]=boxes, ["party"]=partySlots, ["pcAvailable"]=filePath!=null,
+            ["worldNotice"]=selected.Length>1?"Multiple PC owners found; launch the world with the bridge to identify your player.":filePath==null?"No PC data yet. This world remains available and refreshes automatically.":null,
             ["speciesRegistry"]=cache?["speciesRegistry"]?.DeepClone() ?? new JsonArray(),
             ["icons"]=cache?["icons"]?.DeepClone() ?? new JsonArray(),
             ["grassBlockIconUrl"]=cache?["grassBlockIconUrl"]?.DeepClone(),

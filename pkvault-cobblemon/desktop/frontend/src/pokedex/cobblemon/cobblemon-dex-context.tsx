@@ -20,15 +20,16 @@ function parseSnapshot(raw: string): Snapshot {
     const uuids = new Set<string>();
     const entries: PcEntry[] = [];
     const boxes: Snapshot['boxes'] = [];
-    for (const box of data.boxes) {
-        if (!Number.isSafeInteger(box.index) || box.index < 0 || boxes.some(b => b.index === box.index)) throw new Error('Invalid PC box');
+    const allBoxes = [...data.boxes, {index:-1,name:"Party",slots:Array.isArray(data.party)?data.party:[]}];
+    for (const box of allBoxes) {
+        if (!Number.isSafeInteger(box.index) || box.index < -1 || boxes.some(b => b.index === box.index)) throw new Error('Invalid PC box');
         boxes.push({index:box.index,name:typeof box.name === 'string' ? box.name : `Box ${box.index+1}`});
         if (!Array.isArray(box.slots)) throw new Error('Invalid PC box');
         for (const slot of box.slots) {
             if (typeof slot.id !== 'string' || typeof slot.speciesId !== 'string' || uuids.has(slot.id))
                 throw new Error('Invalid or duplicate PC record');
             uuids.add(slot.id);
-            if (!Number.isSafeInteger(box.index) || box.index < 0 || !Number.isSafeInteger(slot.index) || slot.index < 0 || slot.index >= 30) throw new Error('Invalid PC position');
+            if (!Number.isSafeInteger(box.index) || box.index < -1 || !Number.isSafeInteger(slot.index) || slot.index < 0 || slot.index >= (box.index === -1 ? 6 : 30)) throw new Error('Invalid PC position');
             entries.push({ id: slot.id, speciesId: slot.speciesId, box: box.index, slot: slot.index,
                 form: typeof slot.form === 'string' ? slot.form : undefined, gender: typeof slot.gender === 'string' ? slot.gender : undefined,
                 shiny: typeof slot.shiny === 'boolean' ? slot.shiny : undefined, level: Number.isSafeInteger(slot.level) ? slot.level : undefined,
@@ -56,7 +57,7 @@ function parseSnapshot(raw: string): Snapshot {
             form:typeof item.form==='string'?item.form:undefined,gender:typeof item.gender==='string'?item.gender:undefined,
             shiny:item.shiny===true,level:Number.isSafeInteger(item.level)?item.level:undefined,iconKey:typeof item.iconKey==='string'?item.iconKey:undefined});
     }
-    return { nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    return { worldNotice:typeof data.worldNotice==="string"?data.worldNotice:undefined,pcAvailable:data.pcAvailable!==false, nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -117,11 +118,12 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
     };
     const movePokemon = async (pokemon: PcEntry, box: number, slot: number) => {
         if (!link || !snapshot || snapshot.worldLive&&!snapshot.worldSession) return;
+        if(!snapshot.worldLive&&(pokemon.box===-1||box===-1)){setMoveError("Party transfers currently require a running world with the updated bridge.");return;}
         await mutateNative(snapshot.worldLive?'/api/cobblemon/live-move':'/api/cobblemon/offline-move',
             {worldPath:link.worldPath,session:snapshot.worldSession,player:snapshot.playerId,pokemon:pokemon.id,sourceBox:pokemon.box,sourceSlot:pokemon.slot,targetBox:box,targetSlot:slot});
     };
     const bankTransfer=async(direction:'DEPOSIT'|'WITHDRAW'|'RECOVER',id:string,box:number,slot:number)=>{
-        if(!link||!snapshot||snapshot.worldLive)return;
+        if(!link||!snapshot||snapshot.worldLive||box<0)return;
         await mutateNative('/api/cobblemon/bank',{worldPath:link.worldPath,player:snapshot.playerId,pokemon:id,direction,box,slot});
     };
     const transfer = async (_request: TransferRequest): Promise<string> => { throw new Error('World-folder writes are not yet enabled.'); };

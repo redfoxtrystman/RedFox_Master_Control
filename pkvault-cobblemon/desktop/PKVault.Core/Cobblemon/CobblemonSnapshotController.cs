@@ -63,6 +63,37 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
         return await ReadWorld(request.WorldPath,true);
     }
 
+    // World directories are discovered from existing SAVE_GLOBS, not another settings store.
+    [HttpGet("worlds")]
+    public string Worlds()
+    {
+        if (!DesktopEnabled) return "[]";
+        return DiscoverWorlds(settingsService.GetSettings().SettingsMutable.SAVE_GLOBS).ToJsonString();
+    }
+
+    public static JsonArray DiscoverWorlds(IEnumerable<string> globs)
+    {
+        var worlds=new JsonArray();
+        var seen=new HashSet<string>(OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal);
+        foreach(var glob in globs)
+        {
+            if(string.IsNullOrWhiteSpace(glob)||glob.StartsWith("!")||glob.IndexOfAny(new[]{'*','?'})>=0)continue;
+            try
+            {
+                var dir=Path.TrimEndingDirectorySeparator(Path.GetFullPath(glob));
+                if(!Directory.Exists(dir))continue;
+                var candidates=File.Exists(Path.Combine(dir,"level.dat"))?new[]{dir}:Directory.EnumerateDirectories(dir).Take(512);
+                foreach(var candidate in candidates)
+                {
+                    if((File.GetAttributes(candidate)&FileAttributes.ReparsePoint)!=0||!File.Exists(Path.Combine(candidate,"level.dat"))||!seen.Add(candidate))continue;
+                    worlds.Add(candidate);
+                    if(worlds.Count>=512)return worlds;
+                }
+            }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+        }
+        return worlds;
+    }
+
     [HttpPost("world")]
     public async Task<string> World(CobblemonWorldRequest request)
     {
@@ -120,8 +151,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
         if (json["speciesRegistry"] is JsonArray current && json["boxes"] is JsonArray boxes)
         {
             var known = current.Select(n => n!["id"]!.GetValue<string>()).ToHashSet();
-            foreach (var box in boxes)
-            foreach (var slot in box!["slots"]!.AsArray())
+            foreach (var slot in boxes.SelectMany(box=>box!["slots"]!.AsArray()).Concat(json["party"] as JsonArray ?? new JsonArray()))
             {
                 var id = slot!["speciesId"]!.GetValue<string>();
                 if (known.Add(id)) current.Add(new JsonObject { ["id"] = id, ["name"] = id.Split(':').Last(),

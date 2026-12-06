@@ -43,6 +43,8 @@ try
     var world=Path.Combine(temp,"world");var storage=Path.Combine(temp,"bank");var pcRoot=Path.Combine(world,"pokemon","pcstore");
     Directory.CreateDirectory(pcRoot);Directory.CreateDirectory(storage);
     File.WriteAllBytes(Path.Combine(world,"level.dat"),[1]);File.WriteAllBytes(Path.Combine(world,"session.lock"),new byte[3]);
+    var empty=await CobblemonWorldReader.Read(world);
+    Check(empty["boxes"]!.AsArray().Count==0&&empty["pcAvailable"]!.GetValue<bool>()==false,"empty world is accessible before PC creation");
     var pc=Path.Combine(pcRoot,player+".dat");File.WriteAllBytes(pc,compressed);
     var snapshot=await CobblemonWorldReader.Read(world);
     Check(snapshot["boxes"]!.AsArray()[0]!["slots"]!.AsArray().Count==1,"native PC folder read without mod");

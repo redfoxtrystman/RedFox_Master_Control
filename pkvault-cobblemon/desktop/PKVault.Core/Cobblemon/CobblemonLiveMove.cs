@@ -9,7 +9,7 @@ internal static class CobblemonLiveMove
     public static async Task Move(string worldPath,Guid session,Guid player,Guid pokemon,int sb,int ss,int tb,int ts)
     {
         if(!Path.IsPathFullyQualified(worldPath)||session==Guid.Empty||player==Guid.Empty||pokemon==Guid.Empty||
-            sb<0||tb<0||ss is <0 or >=30||ts is <0 or >=30||(sb==tb&&ss==ts))throw new ArgumentException("Invalid live PC move.");
+            sb< -1||tb< -1||ss<0||ss>=(sb==-1?6:30)||ts<0||ts>=(tb==-1?6:30)||(sb==tb&&ss==ts))throw new ArgumentException("Invalid live PC move.");
         var world=Path.GetFullPath(worldPath);
         var folder=Path.Combine(world,"pkvault");
         if(!File.Exists(Path.Combine(world,"level.dat"))||!Directory.Exists(folder)||

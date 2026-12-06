@@ -1,36 +1,38 @@
 import React from 'react';
-import { Alert, Card, Group, Stack, Text, TextInput } from '@mantine/core';
-import { DesktopMessageType } from '../../data/sdk/model';
-import { useDesktopMessage } from '../../settings/globs-input/hooks/use-desktop-message';
-import { UIButton } from '../../ui/form/button/ui-button';
+import { Card, Group } from '@mantine/core';
+import { customInstance, type ResponseBack } from '../../data/mutator/custom-instance';
+import { useSettingsGet } from '../../data/sdk/settings/settings.gen';
+import { UIGameExpanded } from '../../ui/storage/storage-panel/game-list/ui-game-expanded';
 import { Route } from '../../routes/saves';
 import { useCobblemonDex } from './cobblemon-dex-state';
 
-export const CobblemonWorldCard: React.FC = () => {
-    const { worldPath, connect, disconnect, snapshot, error, bankTransfer, moving } = useCobblemonDex();
-    const [path,setPath]=React.useState(worldPath??'');
-    const desktop=useDesktopMessage();
+export const CobblemonSaveEntries: React.FC = () => {
+    const {worldPath,connect, snapshot}=useCobblemonDex();
+    const settings=useSettingsGet();
     const navigate=Route.useNavigate();
-    return <Card.Section inheritPadding withBorder py='sm'>
-        <Stack gap='xs'>
-            <Text fw={600}>Minecraft / Cobblemon</Text>
-            <Group align='end'>
-                <TextInput label='World folder' placeholder='Folder containing level.dat' value={path} onChange={e=>setPath(e.currentTarget.value)} style={{flex:1}}/>
-                {desktop.fileExplore && <UIButton name='browse-minecraft-world' controlLabel='Browse world' onClick={async()=>{
-                    const r=await desktop.fileExplore!({type:DesktopMessageType.FILE_EXPLORE,id:1,directoryOnly:true,basePath:path,multiselect:false});
-                    const selected=r?.values?.[0]; if(selected){setPath(selected);connect(selected);}
-                }}>Browse</UIButton>}
-                <UIButton name='load-minecraft-world' controlLabel='Load world' disabled={!path.trim()} onClick={()=>connect(path)}>Load world</UIButton>
-                {worldPath && <UIButton name='remove-minecraft-world' controlLabel='Remove world' variant='default' onClick={disconnect}>Remove</UIButton>}
-            </Group>
-            {snapshot && <Group><Text size='sm'>{snapshot.entries.length} Pokémon · {snapshot.worldLive?'Live world':'Saved PC'}</Text>
-                <UIButton name='open-minecraft-storage' controlLabel='Open Storage' onClick={()=>navigate({to:'/storage',search:{cobblemon:true,storages:[{saveId:null},{saveId:null}],selected:undefined}})}>Open Storage</UIButton>
-            </Group>}
-            {snapshot?.bankProblem && <Alert color='yellow'>{snapshot.bankProblem}
-                {!snapshot.worldLive && <UIButton name='recover-native-bank' controlLabel='Recover bank' loading={moving}
-                  onClick={()=>void bankTransfer('RECOVER',snapshot.playerId,0,0)}>Recover bank</UIButton>}
-            </Alert>}
-            {error && <Alert color='red'>{error}</Alert>}
-        </Stack>
-    </Card.Section>;
+    const [worlds,setWorlds]=React.useState<string[]>([]);
+    React.useEffect(()=>{
+        let active=true;
+        const controller=new AbortController();
+        const load=async()=>{
+            try {
+                const response=await customInstance<ResponseBack<string>>('/api/cobblemon/worlds',{method:'GET',signal:controller.signal});
+                const paths:unknown=JSON.parse(response.data);
+                if(active&&Array.isArray(paths))setWorlds(paths.filter((p):p is string=>typeof p==='string'));
+            }catch{if(active)setWorlds([]);}
+        };
+        void load();
+        return ()=>{active=false;controller.abort();};
+    },[settings.data]);
+    if(!worlds.length)return null;
+    return <>
+        <Card.Section inheritPadding withBorder><Group py='sm'>Minecraft / Cobblemon</Group></Card.Section>
+        <Card.Section inheritPadding withBorder py='inherit'><Group>
+            {worlds.map(path=><UIGameExpanded key={path} id={path} path={path} generation='Minecraft'
+                label={path.split(/[\\/]/).filter(Boolean).pop()??path}
+                imgSrc={snapshot?.grassBlockIconUrl??''}
+                ownedCount={path===worldPath?snapshot?.entries.length:undefined}
+                onSelect={()=>{connect(path);void navigate({to:'/storage',search:{cobblemon:true,storages:[{saveId:null},{saveId:null}],selected:undefined}});}}/>)}
+        </Group></Card.Section>
+    </>;
 };

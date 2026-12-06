@@ -175,6 +175,19 @@ public final class MinecraftPcBridge {
         }
         return entries;
     }
+    private JsonObject exportSlot(ServerPlayer player,com.cobblemon.mod.common.pokemon.Pokemon pokemon,int s) {
+        JsonObject slot=new JsonObject(); slot.addProperty("index",s); slot.addProperty("id",pokemon.getUuid().toString());
+                    slot.addProperty("speciesId",pokemon.getSpecies().getResourceIdentifier().toString());
+                    slot.addProperty("form",pokemon.getForm().getName());
+                    slot.addProperty("gender",pokemon.getGender().name());
+                    slot.addProperty("shiny",pokemon.getShiny());
+                    slot.addProperty("level",pokemon.getLevel());
+                    JsonArray nativeAspects=new JsonArray();pokemon.getAspects().stream().sorted().forEach(nativeAspects::add);slot.add("aspects",nativeAspects);
+                    slot.addProperty("iconKey","owned:"+pokemon.getUuid());
+                    ICONS.request(worldSession,"owned:"+pokemon.getUuid(),pokemon.getSpecies().getResourceIdentifier().toString(),java.util.Set.copyOf(pokemon.getAspects()));
+                    slot.add("native",pokemon.saveToJSON(player.registryAccess(),new JsonObject()));
+        return slot;
+    }
     private void refresh(MinecraftServer server) {
         if(endpoint==null) return;
         UUID playerId=endpoint.linkedPlayer();
@@ -195,20 +208,14 @@ public final class MinecraftPcBridge {
                 for(int s=0;s<30;s++) {
                     var position=new PCPosition(b,s); if(!pc.isValidPosition(position)) continue;
                     var pokemon=pc.get(position); if(pokemon==null) continue;
-                    JsonObject slot=new JsonObject(); slot.addProperty("index",s); slot.addProperty("id",pokemon.getUuid().toString());
-                    slot.addProperty("speciesId",pokemon.getSpecies().getResourceIdentifier().toString());
-                    slot.addProperty("form",pokemon.getForm().getName());
-                    slot.addProperty("gender",pokemon.getGender().name());
-                    slot.addProperty("shiny",pokemon.getShiny());
-                    slot.addProperty("level",pokemon.getLevel());
-                    JsonArray nativeAspects=new JsonArray();pokemon.getAspects().stream().sorted().forEach(nativeAspects::add);slot.add("aspects",nativeAspects);
-                    slot.addProperty("iconKey","owned:"+pokemon.getUuid());
-                    ICONS.request(worldSession,"owned:"+pokemon.getUuid(),pokemon.getSpecies().getResourceIdentifier().toString(),java.util.Set.copyOf(pokemon.getAspects()));
-                    slot.add("native",pokemon.saveToJSON(player.registryAccess(),new JsonObject())); slots.add(slot);
+                    slots.add(exportSlot(player,pokemon,s));
                 }
                 entry.add("slots",slots); boxes.add(entry);
             }
             snapshot.add("boxes",boxes);
+            JsonArray partySlots=new JsonArray();var party=Cobblemon.INSTANCE.getStorage().getParty(player);
+            for(int i=0;i<6;i++){var mon=party.get(i);if(mon!=null)partySlots.add(exportSlot(player,mon,i));}
+            snapshot.add("party",partySlots);snapshot.addProperty("pcAvailable",true);
             snapshot.addProperty("transfersEnabled",custody!=null);
             snapshot.addProperty("transferProblem",transferProblem);
             JsonArray vault=new JsonArray();

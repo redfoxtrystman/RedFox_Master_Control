@@ -90,7 +90,7 @@ internal static class CobblemonOfflineBank
     {
         if(!Guid.TryParse(snapshot["playerId"]?.GetValue<string>(),out var player))return;
         var folder=BankFolder(storage,world,player);var bank=Path.Combine(folder,"vault.json");
-        snapshot["offlineBankEnabled"]=snapshot["worldLive"]?.GetValue<bool>()!=true;
+        snapshot["offlineBankEnabled"]=snapshot["worldLive"]?.GetValue<bool>()!=true && snapshot["pcAvailable"]?.GetValue<bool>()!=false;
         if(File.Exists(Path.Combine(folder,"pending.json")))
         {
             snapshot["offlineBankEnabled"]=false;
