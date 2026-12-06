@@ -681,6 +681,30 @@ jobs:
           gradle-version: '8.14.3'
       - name: Compile against the real NeoForge and Cobblemon APIs
         run: gradle -p pkvault-cobblemon/bridge/neoforge compileJava --stacktrace
+      - name: Package complete self-contained NeoForge source tree with wrapper
+        run: |
+          set -euo pipefail
+          mkdir -p neoforge-source
+          cp -a pkvault-cobblemon/bridge neoforge-source/bridge
+          rm -rf neoforge-source/bridge/neoforge/build neoforge-source/bridge/neoforge/.gradle
+          gradle -p neoforge-source/bridge/neoforge wrapper --gradle-version 8.14.3 --distribution-type bin
+          cp pkvault-cobblemon/README.md neoforge-source/PROJECT-NOTES.md
+          cp pkvault-cobblemon/NEOFORGE-BUILD.md neoforge-source/README.md
+          git rev-parse HEAD > neoforge-source/SOURCE-COMMIT.txt
+          test -s neoforge-source/bridge/neoforge/gradle/wrapper/gradle-wrapper.jar
+          test -s neoforge-source/bridge/src/main/resources/pkvaultbridge.mixins.json
+          cd neoforge-source/bridge/neoforge
+          ./gradlew clean build --stacktrace
+      - name: Upload NeoForge source with wrapper (no compiled jar)
+        uses: actions/upload-artifact@v4
+        with:
+          name: PKVault-Cobblemon-NeoForge-1.21.1-SOURCE
+          path: |
+            neoforge-source/
+            !neoforge-source/**/build/**
+            !neoforge-source/**/.gradle/**
+          if-no-files-found: error
+          retention-days: 90
 
   desktop-cobblemon-preview-check:
     runs-on: ubuntu-latest

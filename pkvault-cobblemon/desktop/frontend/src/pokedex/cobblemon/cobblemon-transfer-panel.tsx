@@ -30,10 +30,12 @@ export const CobblemonTransferPanel: React.FC = () => {
             const source=pc.find(x=>x.id===pokemon);
             const target=availableSlots.find(x=>x.value===position);
             if(direction==='DEPOSIT'&&!source || direction==='WITHDRAW'&&(!target||!vault.some(x=>x.id===pokemon)))return;
-            const [box,slot]=direction==='DEPOSIT'&&source?[source.box,source.slot]:target!.value.split(':').map(Number);
+            const [box,slot]=direction==='DEPOSIT'&&source?[source.box,source.slot]:(target?.value ?? '').split(':').map(Number);
+            if(box===undefined || slot===undefined || !Number.isSafeInteger(box) || !Number.isSafeInteger(slot) || box<0 || slot<0 || slot>=30)return;
             request={transaction:crypto.randomUUID(),direction,pokemon,box,slot};
             setPending(request);
         }
+        if(!request)return;
         setBusy(true);
         try {
             const result=await transfer(request);
