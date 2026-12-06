@@ -25,14 +25,16 @@ export const CobblemonDexList: React.FC = () => {
                 const entries = group.species.filter(s => {
                     const details = snapshot?.species.find(v => v.id === s.id);
                     const pc = snapshot?.entries.filter(v => v.speciesId === s.id) ?? [];
-                    const seen=details?.knowledge === 'SEEN' || details?.knowledge === 'OWNED' || pc.length>0;
-                    const caught=details?.knowledge === 'OWNED' || pc.length>0;
+                    const bank = snapshot?.nativeBank.filter(v=>v.speciesId===s.id)??[];
+                    const owned=[...pc,...bank];
+                    const seen=details?.knowledge === 'SEEN' || details?.knowledge === 'OWNED' || owned.length>0;
+                    const caught=details?.knowledge === 'OWNED' || owned.length>0;
                     if(filters.filterTypes?.length && !filters.filterTypes.every(t=>[...(details?.types??[]),...(details?.forms.flatMap(f=>f.types??[])??[])].some(n=>n.toLowerCase()===typeNames[t])))return false;
-                    if(filters.filterAlpha!==undefined && pc.some(v=>v.aspects?.includes('alpha'))!==filters.filterAlpha)return false;
+                    if(filters.filterAlpha!==undefined && owned.some(v=>v.aspects?.includes('alpha'))!==filters.filterAlpha)return false;
                     if (filters.filterSeen !== undefined && seen !== filters.filterSeen) return false;
                     if (filters.filterCaught !== undefined && caught !== filters.filterCaught) return false;
-                    if (filters.filterOwned !== undefined && (pc.length>0) !== filters.filterOwned) return false;
-                    if (filters.filterOwnedShiny !== undefined && pc.some(v => v.shiny) !== filters.filterOwnedShiny) return false;
+                    if (filters.filterOwned !== undefined && (owned.length>0) !== filters.filterOwned) return false;
+                    if (filters.filterOwnedShiny !== undefined && owned.some(v => v.shiny) !== filters.filterOwnedShiny) return false;
                     return !query || s.name.toLowerCase().includes(query) || s.id.includes(query) || String(s.nationalPokedexNumber ?? '').startsWith(query);
                 });
                 if (!entries.length) return null;

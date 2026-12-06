@@ -3,7 +3,7 @@ import { customInstance, type ResponseBack } from '../../data/mutator/custom-ins
 import { parseRegistrySnapshot } from './registry-snapshot';
 import { groupCobblemonDex } from './group-cobblemon-dex';
 
-import { Context, type Link, type Snapshot, type PcEntry, type State, type TransferRequest, type VaultEntry } from './cobblemon-dex-state';
+import { Context, type Link, type Snapshot, type PcEntry, type State, type TransferRequest, type VaultEntry, type NativeBankEntry, type NativeSelection } from './cobblemon-dex-state';
 
 function pngUrl(value: unknown): string | undefined {
     // Accept only PNG data from the local game; no arbitrary remote image URLs.
@@ -49,7 +49,14 @@ function parseSnapshot(raw: string): Snapshot {
         uuids.add(item.id);
         vault.push({ id:item.id,sourceBox:item.sourceBox,sourceSlot:item.sourceSlot });
     }
-    return { playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    const nativeBank:NativeBankEntry[]=[];
+    if(Array.isArray(data.nativeBank))for(const item of data.nativeBank){
+        if(typeof item?.id!=='string'||typeof item.speciesId!=='string'||nativeBank.some(x=>x.id===item.id))throw new Error('Invalid native bank record');
+        nativeBank.push({id:item.id,speciesId:item.speciesId,sourceBox:item.sourceBox,sourceSlot:item.sourceSlot,
+            form:typeof item.form==='string'?item.form:undefined,gender:typeof item.gender==='string'?item.gender:undefined,
+            shiny:item.shiny===true,level:Number.isSafeInteger(item.level)?item.level:undefined,iconKey:typeof item.iconKey==='string'?item.iconKey:undefined});
+    }
+    return { nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -57,17 +64,21 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
     const [snapshot, setSnapshot] = React.useState<Snapshot>();
     const [error, setError] = React.useState<string>();
     const [linking, setLinking] = React.useState(false);
+    const [selection,setSelection]=React.useState<NativeSelection>();
+    const [moving,setMoving]=React.useState(false);
+    const [moveError,setMoveError]=React.useState<string>();
+    const mutationRef=React.useRef(false);
     const [search, setSearch] = React.useState('');
     const [status, setStatus] = React.useState<State['status']>('all');
     const [generation, setGeneration] = React.useState('all');
     const connect = (worldPath: string) => {
         if (!worldPath.trim()) return;
         localStorage.setItem('pkvault-cobblemon-world',worldPath);
-        setSnapshot(undefined); setError(undefined); setLinking(true); setLink({worldPath});
+        setSelection(undefined);setMoveError(undefined);setSnapshot(undefined); setError(undefined); setLinking(true); setLink({worldPath});
     };
     const disconnect = () => {
         localStorage.removeItem('pkvault-cobblemon-world');
-        setLink(undefined); setSnapshot(undefined); setError(undefined); setLinking(false);
+        setSelection(undefined);setMoveError(undefined);setLink(undefined); setSnapshot(undefined); setError(undefined); setLinking(false);
     };
     React.useEffect(() => {
         if (!link) return;
@@ -81,9 +92,9 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
                     body: JSON.stringify(link), signal: controller.signal,
                 });
                 const value = parseSnapshot(response.data);
-                if (active) { setSnapshot(value); setError(undefined); }
+                if (active && !mutationRef.current) { setSnapshot(value); setError(undefined); }
             } catch (failure) {
-                if (active) {
+                if (active && !mutationRef.current) {
                     setSnapshot(undefined);
                     setError(failure instanceof Error && 'errorMessage' in failure && typeof failure.errorMessage === 'string' ? failure.errorMessage : failure instanceof Error ? failure.message : 'Unable to read Minecraft world.');
                 }
@@ -94,15 +105,25 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
         void poll();
         return () => { active = false; controller.abort(); if (timer) clearTimeout(timer); };
     }, [link]);
+    const mutateNative=async(url:string,body:object)=>{
+        if(mutationRef.current)return;
+        mutationRef.current=true;setMoving(true);setMoveError(undefined);
+        try{
+            const response=await customInstance<ResponseBack<string>>(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+            setSnapshot(parseSnapshot(response.data));setSelection(undefined);
+        }catch(failure){
+            setMoveError(failure instanceof Error&&'errorMessage' in failure&&typeof failure.errorMessage==='string'?failure.errorMessage:failure instanceof Error?failure.message:'Native move failed.');
+        }finally{mutationRef.current=false;setMoving(false);}
+    };
     const movePokemon = async (pokemon: PcEntry, box: number, slot: number) => {
-        if (!link || !snapshot) throw new Error('Select a Minecraft world.');
-        if(snapshot.worldLive&&!snapshot.worldSession)throw new Error('Reload the live world.');
-        const response = await customInstance<ResponseBack<string>>(snapshot.worldLive?'/api/cobblemon/live-move':'/api/cobblemon/offline-move', {
-            method:'POST', headers:{'Content-Type':'application/json'},
-            body:JSON.stringify({worldPath:link.worldPath,session:snapshot.worldSession,player:snapshot.playerId,pokemon:pokemon.id,sourceBox:pokemon.box,sourceSlot:pokemon.slot,targetBox:box,targetSlot:slot}),
-        });
-        setSnapshot(parseSnapshot(response.data));
+        if (!link || !snapshot || snapshot.worldLive&&!snapshot.worldSession) return;
+        await mutateNative(snapshot.worldLive?'/api/cobblemon/live-move':'/api/cobblemon/offline-move',
+            {worldPath:link.worldPath,session:snapshot.worldSession,player:snapshot.playerId,pokemon:pokemon.id,sourceBox:pokemon.box,sourceSlot:pokemon.slot,targetBox:box,targetSlot:slot});
+    };
+    const bankTransfer=async(direction:'DEPOSIT'|'WITHDRAW'|'RECOVER',id:string,box:number,slot:number)=>{
+        if(!link||!snapshot||snapshot.worldLive)return;
+        await mutateNative('/api/cobblemon/bank',{worldPath:link.worldPath,player:snapshot.playerId,pokemon:id,direction,box,slot});
     };
     const transfer = async (_request: TransferRequest): Promise<string> => { throw new Error('World-folder writes are not yet enabled.'); };
-    return <Context.Provider value={{ snapshot, movePokemon, transfer, error, worldPath:link?.worldPath, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
+    return <Context.Provider value={{ snapshot, selection,setSelection,bankTransfer,moving,moveError,movePokemon, transfer, error, worldPath:link?.worldPath, linking, linked: !!link, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration }}>{children}</Context.Provider>;
 };

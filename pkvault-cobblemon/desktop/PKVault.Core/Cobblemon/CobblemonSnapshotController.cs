@@ -60,7 +60,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
     {
         if (!DesktopEnabled) throw new InvalidOperationException("World editing requires PKVault Desktop.");
         await CobblemonOfflineMove.Move(request.WorldPath, request.Player, request.Pokemon, request.SourceBox, request.SourceSlot, request.TargetBox, request.TargetSlot);
-        return await ReadWorld(request.WorldPath);
+        return await ReadWorld(request.WorldPath,true);
     }
 
     [HttpPost("world")]
