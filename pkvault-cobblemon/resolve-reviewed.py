@@ -139,3 +139,9 @@ print('Second pass candidate paths:',len(resolved))
 # brace before upstream's Android directory helper. Keep the legacy retry and
 # lifetime behavior, with the complete upstream helper.
 amend('PKVault.Core/db/services/SessionService.cs',lambda s:once(s,'        }\n    /// Android only: DB folder is always in BaseDirectory','        }\n    }\n\n    /// Android only: DB folder is always in BaseDirectory'))
+
+# Adapt custom services to the compiled 2.5.3 data contracts.
+amend('PKVault.Core/dex/services/gen/DexTmtService.cs', lambda s: s.replace('IsOwnedShiny: isOwnedShiny,','IsOwnedShiny: isOwnedShiny,\n            IsOwnedGigantamax: false,'))
+amend('PKVault.Core/shop/ShopService.cs',lambda s:once(s,'versionItems.ComboItems.Values','versionItems.ComboInventoryItems.Values'))
+amend('PKVault.Core/storage/services/ItemBankService.cs',lambda s:once(s,'?.ComboItems;','?.ComboInventoryItems.ToDictionary(x => (int)x.Key, x => x.Value);'))
+amend('PKVault.Core/storage/data-action/SaveDeletePkmAction.cs',lambda s:once(s,'            foreach (var pkm in attachedSavePkms.Values)','            foreach (var pkm in saveLoaders.Pkms.GetDtosByIdBase(dto.IdBase).Values)'))
