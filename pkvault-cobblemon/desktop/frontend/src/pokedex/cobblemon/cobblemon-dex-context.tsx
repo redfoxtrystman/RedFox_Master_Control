@@ -20,7 +20,7 @@ function parseSnapshot(raw: string): Snapshot {
     const uuids = new Set<string>();
     const entries: PcEntry[] = [];
     const boxes: Snapshot['boxes'] = [];
-    const allBoxes = [...data.boxes, {index:-1,name:"Party",slots:Array.isArray(data.party)?data.party:[]}];
+    const allBoxes = [{index:-1,name:"Party",slots:Array.isArray(data.party)?data.party:[]}, ...data.boxes];
     for (const box of allBoxes) {
         if (!Number.isSafeInteger(box.index) || box.index < -1 || boxes.some(b => b.index === box.index)) throw new Error('Invalid PC box');
         boxes.push({index:box.index,name:typeof box.name === 'string' ? box.name : `Box ${box.index+1}`});
@@ -72,11 +72,11 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
     const [search, setSearch] = React.useState('');
     const [status, setStatus] = React.useState<State['status']>('all');
     const [generation, setGeneration] = React.useState('all');
-    const connect = (worldPath: string) => {
-        if (!worldPath.trim()) return;
+    const connect = React.useCallback((worldPath: string) => {
+        if (!worldPath.trim() || mutationRef.current) return;
         localStorage.setItem('pkvault-cobblemon-world',worldPath);
         setSelection(undefined);setMoveError(undefined);setSnapshot(undefined); setError(undefined); setLinking(true); setLink({worldPath});
-    };
+    }, []);
     const disconnect = () => {
         localStorage.removeItem('pkvault-cobblemon-world');
         setSelection(undefined);setMoveError(undefined);setLink(undefined); setSnapshot(undefined); setError(undefined); setLinking(false);

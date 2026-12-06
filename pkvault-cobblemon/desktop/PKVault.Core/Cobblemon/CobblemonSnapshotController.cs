@@ -129,7 +129,7 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
             if (entry.Id == 0 || entry.Generation == 0 || string.IsNullOrEmpty(enumName))
                 continue;
             canonical.Add(new JsonObject {
-                ["id"] = "cobblemon:" + enumName.ToLowerInvariant(),
+                ["id"] = "cobblemon:" + (entry.Id == 669 ? "flabebe" : enumName.ToLowerInvariant()),
                 ["name"] = entry.Id.ToString(),
                 ["nationalPokedexNumber"] = (int)entry.Id,
                 ["generation"] = (int)entry.Generation,

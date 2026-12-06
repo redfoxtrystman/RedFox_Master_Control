@@ -18,7 +18,7 @@ export const CobblemonSaveEntries: React.FC = () => {
                 label={path.split(/[\\/]/).filter(Boolean).pop()??path}
                 imgSrc={snapshot?.grassBlockIconUrl??''}
                 ownedCount={path===worldPath?snapshot?.entries.length:undefined}
-                onSelect={()=>{connect(path);void navigate({to:'/storage',search:{cobblemon:true,storages:[{saveId:null},{saveId:null}],selected:undefined}});}}/>)}
+                onSelect={()=>{connect(path);void navigate({to:'/storage',search:{nativeWorldLeft:undefined,nativeWorldRight:path,storages:[{saveId:null},{saveId:null}],selected:undefined}});}}/>)}
         </Group></Card.Section>
     </>;
 };

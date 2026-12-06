@@ -19,3 +19,6 @@ assert.throws(()=>parseRegistrySnapshot({...payload,speciesRegistry:[{...base,fo
 assert.throws(()=>parseRegistrySnapshot({...payload,schema:2},known),/Unsupported/);
 assert.equal(parseRegistrySnapshot({...payload,speciesRegistry:[{...base,nationalPokedexNumber:99}]},known)[0].origin,'addon');
 console.log('12 registry snapshot assertions passed');
+
+const flabebe={...base,id:'cobblemon:flabebe',name:'Flabébé',nationalPokedexNumber:669};
+assert.equal(parseRegistrySnapshot({...payload,speciesRegistry:[flabebe]},[{id:'cobblemon:flabébé',nationalPokedexNumber:669,generation:6}])[0].origin,'official');

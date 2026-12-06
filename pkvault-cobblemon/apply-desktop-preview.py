@@ -65,17 +65,28 @@ edit('frontend/src/pages/__root.tsx','    <HistoryContext.Provider>','    <Cobbl
 edit('frontend/src/pages/__root.tsx','    </HistoryContext.Provider>','    </HistoryContext.Provider></CobblemonDexProvider>')
 edit('frontend/src/pages/saves.tsx','export const SavesPage:',"import { CobblemonSaveEntries } from '../pokedex/cobblemon/cobblemon-world-card';\n\nexport const SavesPage:")
 edit('frontend/src/pages/saves.tsx',"      <Card.Section inheritPadding withBorder py='inherit'>\n        <Group justify='center'>","      <CobblemonSaveEntries />\n      <Card.Section inheritPadding withBorder py='inherit'>\n        <Group justify='center'>")
-edit('frontend/src/routes/storage.tsx','const searchSchema = z.object({','const searchSchema = z.object({\n  cobblemon: z.boolean().optional(),')
-edit('frontend/src/pages/storage.tsx','export const StoragePage:',"import { CobblemonStorageView } from '../pokedex/cobblemon/cobblemon-storage-view';\nimport { CobblemonBankPanel } from '../pokedex/cobblemon/cobblemon-bank-panel';\nimport { Route as StorageRoute } from '../routes/storage';\n\nexport const StoragePage:")
-edit('frontend/src/pages/storage.tsx',"  console.log('page storage')","  const cobblemon = StorageRoute.useSearch({select:s=>s.cobblemon ?? false});\n  console.log('page storage')")
-edit('frontend/src/pages/storage.tsx','right={<StoragePanelWrapperDetails />}','right={cobblemon ? <CobblemonStorageView /> : <StoragePanelWrapperDetails />}')
-
-# Restore normal game navigation even when a previous world selection is retained.
-edit('frontend/src/pages/saves.tsx','                    storages: [','                    cobblemon: false,\n                    storages: [')
-
-edit('frontend/src/pages/storage.tsx','left={<StoragePanelWrapperDetails />}','left={cobblemon ? <CobblemonBankPanel /> : <StoragePanelWrapperDetails />}')
-edit('frontend/src/pages/storage.tsx','middle={<StorageContentMiddle />}','middle={cobblemon ? null : <StorageContentMiddle />}')
-# Normal game lists and their customized fork behavior remain untouched.
+# Select a Minecraft world per existing panel, not a page-wide mode.
+edit('frontend/src/routes/storage.tsx','const searchSchema = z.object({','const searchSchema = z.object({\n  nativeWorldLeft: z.string().optional(),\n  nativeWorldRight: z.string().optional(),')
+edit('frontend/src/pages/saves.tsx','                    storages: [','                    nativeWorldLeft: undefined,\n                    nativeWorldRight: undefined,\n                    storages: [')
+# Keep the actual storage page and both ordinary wrappers. The wrapper selects
+# the native content only for its own panel; the other panel is unchanged.
+p=root/'frontend/src/storage/panel/storage-panel-wrapper-details.tsx'
+s=p.read_text()
+anchor='export const StoragePanelWrapperDetails: React.FC = () => {'
+if s.count(anchor)!=1: raise RuntimeError('Storage wrapper changed')
+s=s.replace(anchor,"import { CobblemonStorageView } from '../../pokedex/cobblemon/cobblemon-storage-view';\n\nconst StandardStoragePanelWrapperDetails: React.FC = () => {",1)
+s+="""
+export const StoragePanelWrapperDetails: React.FC = () => {
+    const {storageIndex}=useCurrentStorage();
+    const path=Route.useSearch({select:s=>storageIndex===0?s.nativeWorldLeft:s.nativeWorldRight});
+    return path?<CobblemonStorageView key={path} path={path}/>:<StandardStoragePanelWrapperDetails/>;
+};
+"""
+p.write_text(s)
+# Do not expose PKHeX's ordinary cross-panel move controls for native records.
+edit('frontend/src/pages/storage.tsx','export const StoragePage:',"import { Route as StorageRoute } from '../routes/storage';\n\nexport const StoragePage:")
+edit('frontend/src/pages/storage.tsx',"  console.log('page storage')","  const native=StorageRoute.useSearch({select:s=>!!(s.nativeWorldLeft||s.nativeWorldRight)});\n  console.log('page storage')")
+edit('frontend/src/pages/storage.tsx','middle={<StorageContentMiddle />}','middle={native ? null : <StorageContentMiddle />}')
 
 # The existing Settings save-directory result list recognizes Minecraft worlds.
 # Do not pass level.dat to PKHeX's file scanner or change its matcher.
@@ -96,12 +107,21 @@ def swap(old,new):
     s=s.replace(old,new,1)
 swap("import { GameExpanded }", "import { useCobblemonWorlds } from '../../../pokedex/cobblemon/use-cobblemon-worlds';\nimport { useCobblemonDex } from '../../../pokedex/cobblemon/cobblemon-dex-state';\nimport { UIGameExpanded } from '../../../ui/storage/storage-panel/game-list/ui-game-expanded';\nimport { GameExpanded }")
 swap("    const staticData = useStaticData();","    const staticData = useStaticData();\n    const {worlds}=useCobblemonWorlds();\n    const {connect,snapshot}=useCobblemonDex();")
+swap("    const value = saveId !== undefined","    const storageIndex=useCurrentStorage().storageIndex;\n    const nativePath=Route.useSearch({select:s=>storageIndex===0?s.nativeWorldLeft:s.nativeWorldRight});\n    const value = nativePath ? 'minecraft:'+nativePath : saveId !== undefined")
 swap("    const onChange = (id: string) => {","""    const onChange = (id: string) => {
         if(id.startsWith('minecraft:')){
-            connect(id.slice('minecraft:'.length));
-            void navigate({search:s=>({...s,cobblemon:true,selected:undefined})});
+            const path=id.slice('minecraft:'.length);
+            connect(path);
+            void navigate({search:s=>({...s,
+                nativeWorldLeft:storageIndex===0?path:s.nativeWorldLeft===path?path:undefined,
+                nativeWorldRight:storageIndex===1?path:s.nativeWorldRight===path?path:undefined,
+                selected:undefined})});
             return;
-        }""")
+        }
+        if(nativePath)void navigate({search:s=>({...s,
+            ...(storageIndex===0?{nativeWorldLeft:undefined}:{nativeWorldRight:undefined}),
+            selected:undefined})});
+        """)
 swap("            ...saveInfos.map", r"""            ...worlds.map((path): UIGameData=>({id:'minecraft:'+path,imgSrc:snapshot?.grassBlockIconUrl??'',label:path.split(/[\\/]/).filter(Boolean).pop()??path})),
             ...saveInfos.map""")
 # Keep the original fork's Trading and other conditional branches exactly

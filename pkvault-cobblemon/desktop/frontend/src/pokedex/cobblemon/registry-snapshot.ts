@@ -24,7 +24,7 @@ const knowledge = (v: unknown): Knowledge | undefined => {
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const id = (v: unknown): string => {
   const s = text(v);
-  if (!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(s)) throw new Error('Invalid resource identifier');
+  if (!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(s)) throw new Error('Invalid resource identifier: '+s);
   return s;
 };
 /** Official species must be provided by PKVault's authoritative canonical species mapping.
@@ -36,8 +36,10 @@ export function parseRegistrySnapshot(input: unknown, official: readonly Officia
   if (root.schema !== 1 || root.mode !== 'read-only' || !Array.isArray(root.speciesRegistry)) throw new Error('Unsupported registry snapshot');
   const canonical = new Map<string, OfficialSpecies>();
   for (const species of official) {
-    if (canonical.has(id(species.id)) || !positive(species.nationalPokedexNumber) || !positive(species.generation)) throw new Error('Invalid canonical mapping');
-    canonical.set(species.id, species);
+    // Older PKVault builds used the accented PKHeX enum spelling.
+    const key = id(species.id === 'cobblemon:flabébé' && species.nationalPokedexNumber === 669 ? 'cobblemon:flabebe' : species.id);
+    if (canonical.has(key) || !positive(species.nationalPokedexNumber) || !positive(species.generation)) throw new Error('Invalid canonical mapping: '+key);
+    canonical.set(key, species);
   }
   const seen = new Set<string>();
   return root.speciesRegistry.map((entry: unknown): RegistrySpecies => {
