@@ -595,6 +595,18 @@ jobs:
       - name: Apply official inventory visibility and mutation setting
         run: python3 pkvault-cobblemon/official-inventory-toggle.py pkvault-src
 
+      - name: Preflight Cobblemon overlay against actual reconstructed fork
+        run: |
+          set -euo pipefail
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir "$scratch/src"
+          tar --exclude=.git -C pkvault-src -cf - . | tar -C "$scratch/src" -xf -
+          python3 pkvault-cobblemon/apply-desktop-preview.py "$scratch/src"
+          grep -q "const value = nativePath" "$scratch/src/frontend/src/storage/panel/game-list/storage-panel-game-list.tsx"
+          grep -q "GameTradingExpanded" "$scratch/src/frontend/src/storage/panel/game-list/storage-panel-game-list.tsx"
+
+
       - name: Compile migrated PKHeX and PKVault Core
         run: |
           set -euo pipefail

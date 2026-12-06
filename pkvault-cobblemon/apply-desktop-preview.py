@@ -107,7 +107,10 @@ def swap(old,new):
     s=s.replace(old,new,1)
 swap("import { GameExpanded }", "import { useCobblemonWorlds } from '../../../pokedex/cobblemon/use-cobblemon-worlds';\nimport { useCobblemonDex } from '../../../pokedex/cobblemon/cobblemon-dex-state';\nimport { UIGameExpanded } from '../../../ui/storage/storage-panel/game-list/ui-game-expanded';\nimport { GameExpanded }")
 swap("    const staticData = useStaticData();","    const staticData = useStaticData();\n    const {worlds}=useCobblemonWorlds();\n    const {connect,snapshot}=useCobblemonDex();")
-swap("    const value = saveId !== undefined","    const storageIndex=useCurrentStorage().storageIndex;\n    const nativePath=Route.useSearch({select:s=>storageIndex===0?s.nativeWorldLeft:s.nativeWorldRight});\n    const value = nativePath ? 'minecraft:'+nativePath : saveId !== undefined")
+# The customized selector starts with a Trading branch, upstream starts
+# with saveId. Prepend the native case without changing either expression.
+value_anchor="    const value = "
+swap(value_anchor,"    const storageIndex=useCurrentStorage().storageIndex;\n    const nativePath=Route.useSearch({select:s=>storageIndex===0?s.nativeWorldLeft:s.nativeWorldRight});\n    const value = nativePath ? 'minecraft:'+nativePath : ")
 swap("    const onChange = (id: string) => {","""    const onChange = (id: string) => {
         if(id.startsWith('minecraft:')){
             const path=id.slice('minecraft:'.length);
@@ -119,8 +122,9 @@ swap("    const onChange = (id: string) => {","""    const onChange = (id: strin
             return;
         }
         """)
-swap("                    storages: setStorage(search.storages, { saveId }),", """                    ...(storageIndex===0?{nativeWorldLeft:undefined}:{nativeWorldRight:undefined}),
-                    storages: setStorage(search.storages, { saveId }),""")
+# Both branches use setStorage; the fork adds trade and boxId fields.
+swap("                    storages: setStorage(search.storages, {", """                    ...(storageIndex===0?{nativeWorldLeft:undefined}:{nativeWorldRight:undefined}),
+                    storages: setStorage(search.storages, {""")
 swap("            ...saveInfos.map", r"""            ...worlds.map((path): UIGameData=>({id:'minecraft:'+path,imgSrc:snapshot?.grassBlockIconUrl??'',label:path.split(/[\\/]/).filter(Boolean).pop()??path})),
             ...saveInfos.map""")
 # Keep the original fork's Trading and other conditional branches exactly
