@@ -64,6 +64,24 @@ try
     Check(emptyParty["party"]!.AsArray().Count==0&&emptyParty["nativeBank"]!.AsArray().Count==1,"party deposit without PC file");
     await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"WITHDRAW",-1,2);
     Check((await CobblemonWorldReader.Read(world))["party"]!.AsArray().Count==1,"party-only withdrawal preserves record");
+    var configRoot=Path.Combine(temp,"config","cobblemon");Directory.CreateDirectory(configRoot);
+    File.WriteAllText(Path.Combine(configRoot,"main.json"),"""{"defaultBoxCount":100,"storageFormat":"nbt"}""");
+    // The fixture world is directly under temp, so use the real saves layout
+    // for initialization tests.
+    var instance=Path.Combine(temp,"instance");var newWorld=Path.Combine(instance,"saves","fresh");
+    var newPartyDir=Path.Combine(newWorld,"pokemon","playerpartystore",player.ToString("D")[..2]);Directory.CreateDirectory(newPartyDir);
+    File.Copy(initialParty,Path.Combine(newPartyDir,player+".json"));
+    File.WriteAllBytes(Path.Combine(newWorld,"level.dat"),[1]);File.WriteAllBytes(Path.Combine(newWorld,"session.lock"),new byte[3]);
+    var instanceConfig=Path.Combine(instance,"config","cobblemon");Directory.CreateDirectory(instanceConfig);
+    File.WriteAllText(Path.Combine(instanceConfig,"main.json"),"""{"defaultBoxCount":100,"storageFormat":"nbt"}""");
+    var created=await CobblemonOfflineMove.InitializePc(newWorld,player);
+    Check(created!=null&&File.Exists(created)&&created.EndsWith(".dat"),"stock nested PC file created by desktop");
+    var createdSnapshot=await CobblemonWorldReader.Read(newWorld);
+    Check(createdSnapshot["boxes"]!.AsArray().Count==100&&createdSnapshot["pcAvailable"]!.GetValue<bool>(),"configured 100 empty boxes");
+    var createdBytes=File.ReadAllBytes(created!);
+    Check(await CobblemonOfflineMove.InitializePc(newWorld,player)==created&&File.ReadAllBytes(created!).SequenceEqual(createdBytes),"initialization never overwrites existing PC");
+    var jsonPc=CobblemonWorldReader.ReadNative(CobblemonOfflineMove.EmptyPc(30,true),".json");
+    Check(jsonPc["BoxCount"]!.GetValue<int>()==30&&jsonPc["Box29"]!["BoxWallpaper"]!=null&&jsonPc["BackupStore"] is JsonObject,"stock JSON initialization metadata");
     File.Delete(initialParty);
     var pc=Path.Combine(pcRoot,player+".dat");File.WriteAllBytes(pc,compressed);
     var snapshot=await CobblemonWorldReader.Read(world);

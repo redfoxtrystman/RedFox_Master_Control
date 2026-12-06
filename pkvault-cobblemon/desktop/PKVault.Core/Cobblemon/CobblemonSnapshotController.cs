@@ -131,6 +131,10 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
     private async Task<string> ReadWorld(string path,bool forceOffline=false)
     {
         var snapshot=await CobblemonWorldReader.Read(path,forceOffline);
+        if(!forceOffline&&snapshot["worldLive"]?.GetValue<bool>()!=true&&snapshot["pcAvailable"]?.GetValue<bool>()==false&&Guid.TryParse(snapshot["playerId"]?.GetValue<string>(),out var owner))
+        {
+            if(await CobblemonOfflineMove.InitializePc(path,owner)!=null)snapshot=await CobblemonWorldReader.Read(path,true);
+        }
         await CobblemonOfflineBank.Attach(snapshot,path,settingsService.GetSettings().GetStoragePath());
         return await AddCanonical(snapshot);
     }

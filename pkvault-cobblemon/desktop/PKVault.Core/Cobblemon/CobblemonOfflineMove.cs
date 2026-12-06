@@ -72,6 +72,69 @@ internal static class CobblemonOfflineMove
         }
         finally {Gate.Release();}
     }
+    // Mirrors PCStore.saveToNBT/saveToJSON and the stock nested flat-file
+    // adapter. Only creates a missing file for a known native player.
+    internal static byte[] EmptyPc(int count,bool json)
+    {
+        if(count<1||count>10000)throw new InvalidDataException("Invalid native PC box count.");
+        const string wallpaper="cobblemon:textures/gui/pc/pc_screen_overlay.png";
+        if(json)
+        {
+            var root=new JsonObject{["BoxCount"]=count,["BoxCountLocked"]=false,["BackupStore"]=new JsonObject(),["UnlockedWallpapers"]=new JsonArray(),["UnseenWallpapers"]=new JsonArray()};
+            for(int i=0;i<count;i++)root["Box"+i]=new JsonObject{["BoxWallpaper"]=wallpaper};
+            return Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(root));
+        }
+        using var raw=new MemoryStream();
+        void U16(int n){Span<byte> bytes=stackalloc byte[2];BinaryPrimitives.WriteUInt16BigEndian(bytes,(ushort)n);raw.Write(bytes);}
+        void Str(string value){var bytes=Encoding.UTF8.GetBytes(value);U16(bytes.Length);raw.Write(bytes);}
+        void Tag(int type,string name){raw.WriteByte((byte)type);Str(name);}
+        Tag(10,"");Tag(2,"BoxCount");U16(count);Tag(1,"BoxCountLocked");raw.WriteByte(0);
+        for(int i=0;i<count;i++){Tag(10,"Box"+i);Tag(8,"BoxWallpaper");Str(wallpaper);raw.WriteByte(0);}
+        Tag(10,"BackupStore");raw.WriteByte(0);
+        foreach(var name in new[]{"UnlockedWallpapers","UnseenWallpapers"}){Tag(9,name);raw.WriteByte(8);raw.Write(new byte[4]);}
+        raw.WriteByte(0);return Compress(raw.ToArray());
+    }
+    internal static async Task<string?> InitializePc(string path,Guid player)
+    {
+        var world=Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if(string.Equals(Path.GetFileName(world),"level.dat",StringComparison.OrdinalIgnoreCase))world=Path.GetDirectoryName(world)!;
+        if(player==Guid.Empty||!File.Exists(Path.Combine(world,"level.dat"))||!File.Exists(Path.Combine(world,"session.lock")))return null;
+        // Only stock configured NBT/JSON. Do not create a second store for
+        // MongoDB or an unidentified storage adapter.
+        var configPath=Path.Combine(Directory.GetParent(world)?.Parent?.FullName??world,"config","cobblemon","main.json");
+        if(!File.Exists(configPath))return null;
+        var config=JsonNode.Parse(await ReadBounded(configPath))!.AsObject();
+        var format=config["storageFormat"]?.GetValue<string>()??"nbt";
+        if(format is not ("nbt" or "json"))return null;
+        int count=config["defaultBoxCount"]?.GetValue<int>()??30;
+        string id=player.ToString("D"),root=Path.Combine(world,"pokemon","pcstore");
+        string ext=format=="nbt"?".dat":".json";
+        var candidates=new[]{Path.Combine(root,id+".dat"),Path.Combine(root,id+".json"),Path.Combine(root,id[..2],id+".dat"),Path.Combine(root,id[..2],id+".json")};
+        await Gate.WaitAsync();
+        try
+        {
+            using var worldLock=new FileStream(Path.Combine(world,"session.lock"),FileMode.Open,FileAccess.ReadWrite,FileShare.ReadWrite);
+            try{worldLock.Lock(0,1);}catch(IOException){return null;}
+            try
+            {
+                var snapshot=await CobblemonWorldReader.Read(world,true);
+                if(snapshot["playerId"]?.GetValue<string>()!=id)return null;
+                var existing=candidates.Where(File.Exists).ToArray();
+                if(existing.Length==1)return existing[0];
+                if(existing.Length!=0||candidates.Any(f=>File.Exists(f+".old")||File.Exists(f+".temp")))return null;
+                string target=Path.Combine(root,id[..2],id+ext);
+                for(var dir=new DirectoryInfo(Path.GetDirectoryName(target)!);dir!=null&&dir.FullName!=world;dir=dir.Parent)
+                    if(dir.Exists&&(dir.Attributes&FileAttributes.ReparsePoint)!=0)return null;
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                string tmp=target+".pkvault-"+Guid.NewGuid().ToString("N")+".tmp";
+                try{await WriteDurable(tmp,EmptyPc(count,format=="json"));File.Move(tmp,target,false);}
+                finally{if(File.Exists(tmp))File.Delete(tmp);}
+                return target;
+            }
+            finally{worldLock.Unlock(0,1);}
+        }
+        finally{Gate.Release();}
+    }
     internal static async Task<byte[]> ReadBounded(string path)
     {
         using var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);

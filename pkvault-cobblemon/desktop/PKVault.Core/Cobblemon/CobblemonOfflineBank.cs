@@ -154,6 +154,9 @@ internal static class CobblemonOfflineBank
         foreach(var item in await SharedSlots(storage))
             if(item?["playerId"]?.GetValue<string>()==player.ToString("D")&&item["pending"]?.GetValue<bool>()!=true&&!visible.Any(n=>n!["id"]!.GetValue<string>()==item["id"]!.GetValue<string>()))visible.Add(item.DeepClone());
         snapshot["nativeBank"]=visible;
+        if(snapshot["icons"] is JsonArray icons)
+            foreach(var entry in visible)
+                if(entry?["storedIcon"] is JsonObject icon&&!icons.Any(n=>n?["id"]?.GetValue<string>()==icon["id"]?.GetValue<string>()))icons.Add(icon.DeepClone());
         // If the original world contains a deposited UUID, do not permit
         // another custody change until that conflict is resolved.
         var ids=visible.Select(n=>n!["id"]!.GetValue<string>()).ToHashSet();
