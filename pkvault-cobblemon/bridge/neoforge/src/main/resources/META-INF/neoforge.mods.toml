@@ -24,3 +24,6 @@ type="required"
 versionRange="[1.8.4,1.8.5)"
 ordering="AFTER"
 side="BOTH"
+
+[[mixins]]
+config="pkvaultbridge.mixins.json"

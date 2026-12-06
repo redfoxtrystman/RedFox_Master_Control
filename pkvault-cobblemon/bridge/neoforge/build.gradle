@@ -20,3 +20,5 @@ dependencies {
     implementation 'curse.maven:cobblemon-687131:9341850'
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.20'
 }
+
+sourceSets.main.resources { srcDir '../src/main/resources'; exclude 'fabric.mod.json' }
