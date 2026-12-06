@@ -575,13 +575,42 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
-      - name: Stop on unresolved migration or separate branch review
+      - name: Check candidate conflict state
         run: |
           test -f migration-audit/merge-clean
-          # A clean textual merge is not proof of behavioral compatibility.
-          # The divergent inventory-performance branch and newer PKHeX API
-          # still require a reviewed port before a release build is allowed.
-          echo "Migration candidate only; release gate intentionally closed."
+          test -f migration-audit/pkhex-merge-clean
+          git -C pkvault-src diff --check
+          git -C pkhex-src diff --check
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Compile migrated PKHeX and PKVault Core
+        run: |
+          set -euo pipefail
+          dotnet build pkhex-src/PKHeX.Core/PKHeX.Core.csproj -c Release
+          cp pkhex-src/PKHeX.Core/bin/Release/net10.0/PKHeX.Core.dll pkvault-src/PKVault.Core/PKHeX.Core.dll
+          dotnet build pkvault-src/PKVault.Core/PKVault.Core.csproj -c Release
+
+      - name: Regenerate OpenAPI schema from compiled route definitions
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/schema"
+          dotnet new console --framework net10.0 --output "$RUNNER_TEMP/schema" --no-restore
+          dotnet add "$RUNNER_TEMP/schema" reference "$GITHUB_WORKSPACE/pkvault-src/PKVault.Core/PKVault.Core.csproj"
+          cat > "$RUNNER_TEMP/schema/Program.cs" <<'CS'
+          using PKVault.Core;
+          using PKVault.Core.OpenApi;
+          OpenApiGenerator.GenerateOpenApiFile(args[0], new CoreRouter().Routes);
+          CS
+          dotnet run --project "$RUNNER_TEMP/schema" -- "$GITHUB_WORKSPACE/pkvault-src/PKVault.Core/swagger.json"
+
+      - name: Validate frontend with regenerated API
+        run: docker build pkvault-src --target frontend-check -t glaziola-pkvault-253-check
+
+      - name: Keep release gate closed pending regression and performance branch review
+        run: echo "Candidate compiled; no release until compatibility and Cobblemon tests pass."
 
   standalone-tests:
     runs-on: ubuntu-latest

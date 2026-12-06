@@ -55,3 +55,82 @@ edit('frontend/src/storage/panel/storage-panel.tsx',[lambda a,b:'        {isTrad
 edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx',[lambda a,b:b.replace('species, speciesName, level','species, speciesName, speciesNameImage, level')])
 print(f'Resolved {len(resolved)} reviewed paths; not compiled or regression-tested.')
 subprocess.run(['git','-C',str(root),'diff','--name-only','--diff-filter=U'],check=True)
+
+
+# Second-pass candidate: keep new 2.5.3 action contracts and carry exact
+# attachment references, ROM-hack gates, item actions and trading back in.
+def amend(path, fn):
+    p=root/path; s=fn(p.read_text()); p.write_text(s)
+    subprocess.run(['git','-C',str(root),'add','--',path],check=True)
+def stage(path,n):
+    return subprocess.check_output(['git','-C',str(root),'show',f':{n}:{path}'],text=True)
+edit('PKVault.Core/storage/data-action/EditPkmSaveAction.cs',['theirs'],lambda s:s.replace('GetEntityBySave(pkmSave.SaveId, pkmSave.IdBase)','GetEntityBySave(pkmSave.SaveId, SavePkmLoader.GetAttachmentRef(pkmSave))').replace('new(pkmVariant.Id, pkmSave.IdBase, pkmSave.Id)','new(pkmVariant.Id, SavePkmLoader.GetAttachmentRef(pkmSave), pkmSave.Id)'))
+edit('PKVault.Core/storage/data-action/EvolvePkmAction.cs',[lambda a,b:b.replace('dto.IdBase, dto.Id','beforeAttachmentRef, null'), 'theirs'])
+edit('PKVault.Core/storage/data-action/MovePkmAction.cs',[
+    'ours',
+    lambda a,b:b.replace('switchedSourcePkmDto.IdBase','SavePkmLoader.GetAttachmentRef(switchedSourcePkmDto)'),
+    lambda a,b:b.replace('sourcePkmDto.IdBase','SavePkmLoader.GetAttachmentRef(sourcePkmDto)'),
+    lambda a,b:a+b.replace('savePkm.IdBase','SavePkmLoader.GetAttachmentRef(savePkm)'),
+    'ours',
+    lambda a,b:b.replace('pkmSaveDTO.IdBase','SavePkmLoader.GetAttachmentRef(pkmSaveDTO)')
+])
+edit('PKVault.Core/storage/data-action/SaveDeletePkmAction.cs',['ours'],lambda s:once(s,'                if (attachedSavePkms.Count < 2)\n                {\n                    attachedVariant.AttachedSaveId = null;\n                    attachedVariant.AttachedSavePkmIdBase = null;\n                    await pkmVariantLoader.UpdateEntity(attachedVariant);\n                }','                var exactRef = SavePkmLoader.GetAttachmentRef(dto);\n                if (attachedVariant.AttachedSavePkmIdBase != exactRef && saveLoaders.Pkms.GetDtosByIdBase(dto.IdBase).Count > 1)\n                    throw new InvalidOperationException("Ambiguous legacy attachment; resolve before deleting.");\n                attachedVariant.AttachedSaveId = null;\n                attachedVariant.AttachedSavePkmIdBase = null;\n                await pkmVariantLoader.UpdateEntity(attachedVariant);'))
+edit('PKVault.Core/storage/data-action/SynchronizePkmAction.cs',['ours','both'])
+amend('PKVault.Core/storage/data-action/TakeHeldItemAction.cs',lambda s:s.replace('ExecuteForMain(input.PkmId)','ExecuteForMain(input.PkmId, flags)').replace('ExecuteForMain(string pkmId)','ExecuteForMain(string pkmId, DataUpdateFlags flags)').replace('new([(attached.Id, SavePkmLoader.GetAttachmentRef(dto))])','new([new(attached.Id, SavePkmLoader.GetAttachmentRef(dto), dto.Id)])').replace('new([(attachedEntity.Id, attachedEntity.AttachedSavePkmIdBase!)])','new([new(attachedEntity.Id, attachedEntity.AttachedSavePkmIdBase!, null)]), flags'))
+edit('PKVault.Core/storage/routes/StorageRoute.cs',[lambda a,b:a[:a.index('    [HttpPut("pkm/evolve")]')]+b])
+edit('PKVault.Core/storage/services/ActionService.cs',[
+    lambda a,b:a[:a.index('    public async Task<DataUpdateFlags> MovePkmBank(')]+b,
+    lambda a,b:a[:a.index('    public async Task<DataUpdateFlags> EvolvePkms(')]+b,
+    'theirs'
+])
+# Swagger is generated from compiled routes, not hand-merged. Upstream copy is
+# temporary; CI must regenerate it before building the frontend.
+p='PKVault.Core/swagger.json'
+(root/p).write_text(stage(p,3))
+subprocess.run(['git','-C',str(root),'add','--',p],check=True); resolved.append(p)
+# Use upstream details layout and extract the two fork-only actions rather than
+# resurrecting the old mutation flow.
+p='frontend/src/storage/details/details-actions.tsx'
+s=(root/p).read_text()
+blocks=list(pattern.finditer(s))
+assert len(blocks)==6
+up=stage(p,3)
+held=blocks[4].group(1).split('        {canEvolveList.length')[0].replace('pkms.length === 1','ids.length === 1').replace('pkms[ 0 ]?.heldItem','pkmIndexQuery.data?.heldItem').replace('pkms[ 0 ]?.canEdit','pkmIndexQuery.data?.canEdit')
+item=blocks[5].group(1)
+item=item[item.index('        {singlePkmId'):item.index('        <UIConfirmPopover\n            label={t(\'storage.actions.release\')}')]
+dropdown=s[s.index('type ItemEvolutionDropdownProps ='):]
+up=up.replace("import { Group }","import { Group, Stack, Text, Tooltip }").replace("import React from 'react';","""import React from 'react';
+import { PackagePlusIcon, SparklesIcon } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { UIButton } from '../../ui/form/button/ui-button';
+import { usePopover } from '../../ui/interaction/focus-controls/components/popover/hooks/use-popover';
+import { UIPopoverCard } from '../../ui/popover/popover-card/ui-popover-card';
+import { UIPopover } from '../../ui/popover/ui-popover';
+import { evolveWithItem, loadItemEvolutionOptions, type ItemEvolutionOption } from './evolution-api';
+import { takeHeldItem } from './held-item-api';""")
+up=up.replace("pick(pkm, [ 'id', 'boxId' ])","pick(pkm, [ 'id', 'boxId', 'heldItem', 'canEdit' ])")
+hooks=blocks[3].group(1)
+hooks=hooks[hooks.index('    const queryClient'):hooks.index('    const container')]
+hooks=hooks.replace('pkms.length === 1 ? pkms[ 0 ]?.id : undefined','!isInventory && ids.length === 1 ? firstId : undefined')
+up=up.replace('    const container =',hooks+'    const container =')
+up=up.replace('            <ReleasePkmButton',held+item+'            <ReleasePkmButton')
+(root/p).write_text(up+'\n'+dropdown)
+subprocess.run(['git','-C',str(root),'add','--',p],check=True); resolved.append(p)
+amend('frontend/src/storage/details/evolution-api.ts',lambda s:s[:s.index('    const params =',s.index('export const evolveWithItem'))]+"""    return (await customInstance<{ data: unknown; status: number; headers: Headers }>(
+        '/api/storage/pkm/evolve',
+        { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [id], saveId, itemKey }) },
+    )).data;
+};
+""")
+p='frontend/src/storage/move/move-select-impl-provider.tsx'
+s=(root/p).read_text(); b=list(pattern.finditer(s)); assert len(b)==2
+trade=b[1].group(1)
+trade=trade[trade.index("            case 'trade':"):trade.index("            case 'bank':")]
+trade=trade.replace("case 'trade': {","if (target.targetContainer.type === 'trade') {").replace("if (sourceContainer.type !== 'main-item')","if (storageMode !== 'default' || sourceContainer.type !== 'main-item')").replace('pkmIds','sourceIds').replace('                    break;','                    return;').replace('                break;\n            };','                return;\n            }')
+edit(p,['both',lambda a,b:trade+'\n'+b])
+edit('frontend/src/storage/move/validation/rules/validate-main-to-save.ts',[
+ lambda a,b:b.replace("'compatibleWithVersions'>","'compatibleWithVersions' | 'romHackProfile'>"),
+ lambda a,b:"      if (slotInfos.targetSave && slotInfos.sourcePkm && (slotInfos.sourcePkm.romHackProfile\n        ? slotInfos.sourcePkm.romHackProfile !== slotInfos.targetSave.romHackProfile\n        : !slotInfos.sourcePkm.compatibleWithVersions.includes(slotInfos.targetSave.displayedVersion))) {\n",
+ 'theirs'
+])
+print('Second pass candidate paths:',len(resolved))

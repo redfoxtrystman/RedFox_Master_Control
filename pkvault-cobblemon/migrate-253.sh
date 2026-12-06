@@ -21,6 +21,7 @@ if git -C "$repo" merge --no-commit --no-ff v2.5.3 > "$audit/merge-log.txt" 2>&1
 else
   python3 "$root/pkvault-cobblemon/resolve-reviewed.py" "$repo"
   git -C "$repo" diff --name-only --diff-filter=U > "$audit/conflicts.txt"
+  if [ ! -s "$audit/conflicts.txt" ]; then touch "$audit/merge-clean"; fi
 fi
 git -C "$repo" status --short > "$audit/status.txt"
 if [ -f "$audit/conflicts.txt" ]; then echo "Unmerged paths:"; cat "$audit/conflicts.txt"; fi
