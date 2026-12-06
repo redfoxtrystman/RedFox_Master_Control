@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(pwd)"
+audit="$root/migration-audit"
+mkdir -p "$audit"
+repo="$root/pkvault-src"
+base=df6e4b0edfb62b5a4b4f852217a6176738fbb97b
+test "$(git -C "$repo" rev-parse HEAD)" = "$base"
+git -C "$repo" config user.name 'Glaziola migration audit'
+git -C "$repo" config user.email 'migration@example.invalid'
+git -C "$repo" add -A
+git -C "$repo" diff --cached --stat > "$audit/legacy-change-stat.txt"
+git -C "$repo" diff --cached --binary > "$audit/legacy-fork.patch"
+git -C "$repo" commit -m 'Reconstructed Alpha53n legacy modifications'
+git -C "$repo" fetch --no-tags origin refs/tags/v2.5.3:refs/tags/v2.5.3
+git -C "$repo" rev-parse v2.5.3 > "$audit/upstream-253-sha.txt"
+git -C "$repo" log --oneline -1 > "$audit/legacy-reconstruction.txt"
+git -C "$repo" diff --stat "$base" v2.5.3 > "$audit/upstream-change-stat.txt"
+if git -C "$repo" merge --no-commit --no-ff v2.5.3 > "$audit/merge-log.txt" 2>&1; then
+  touch "$audit/merge-clean"
+else
+  git -C "$repo" diff --name-only --diff-filter=U > "$audit/conflicts.txt"
+fi
+git -C "$repo" status --short > "$audit/status.txt"
+git -C "$repo" ls-files -u > "$audit/conflict-stages.txt"
+git -C "$repo" diff --cc > "$audit/conflicts.diff"
+# Preserve exact custom PKHeX changes separately, do not overwrite 2.5.3's DLL.
+git -C "$root/pkhex-src" add -A
+git -C "$root/pkhex-src" diff --cached --binary > "$audit/legacy-pkhex.patch"
+# Preserve the candidate, including unmerged stages, for manual continuation.
+tar -C "$root" -czf "$audit/merge-candidate.tar.gz" pkvault-src

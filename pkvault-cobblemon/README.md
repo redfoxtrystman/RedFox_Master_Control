@@ -1,0 +1,6 @@
+# Glaziola PKVault 2.5.3 / Cobblemon migration
+Base: Alpha53n 5404d6c (PKVault 2.3.4). This branch is development-only.
+The migration workflow reconstructs the previous fork using the exact original patch and asset steps, then attempts an upstream-aware three-way merge into v2.5.3. It preserves conflict reports and a candidate source archive. No release is permitted on the basis of an automated text merge.
+The inventory-performance branch b9c876e is divergent (not a simple fast-forward); its changes and associated fixes must be compared/ported. Old PKHeX changes are saved separately and must be ported to the PKHeX version used by 2.5.3.
+Target: All the Mons 2.2.1, MC 1.21.1, Cobblemon 1.8.4, NeoForge first, Fabric secondary; classic Forge requires legacy version-specific adapter. PC only, no party. Live transfers require durable custody and crash reconciliation; no direct live save file edits. Native client renders and registered species/forms, dynamic mod/data/resource pack support; no generated substitute sprites. Native Status-adjacent Toggle control, real grass block and existing Caught icon, 96px base scaled by PKVault's existing sprite multiplier.
+Do not publish an EXE until source migration, dependency compatibility, UI and regression tests pass.

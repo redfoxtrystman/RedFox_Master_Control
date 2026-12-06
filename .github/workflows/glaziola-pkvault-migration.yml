@@ -1,0 +1,584 @@
+name: Glaziola PKVault 2.5.3 migration audit
+on:
+  push:
+    branches: [glaziola/pkvault-2.5.3-cobblemon]
+    paths:
+      - 'pkvault-cobblemon/**'
+      - '.github/workflows/glaziola-pkvault-migration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout build recipe
+        uses: actions/checkout@v4
+
+      - name: Checkout exact PKVault 2.3.4 baseline
+        run: |
+          git clone https://github.com/Chnapy/PKVault.git pkvault-src
+          cd pkvault-src
+          git checkout df6e4b0edfb62b5a4b4f852217a6176738fbb97b
+
+      - name: Checkout exact PKHeX 26.08.26
+        run: |
+          git clone https://github.com/kwsch/PKHeX.git pkhex-src
+          cd pkhex-src
+          git checkout 74b88906e935e4a52d6d9243b8e373056409c738
+
+      - name: Apply reconstructed v5 fixes plus Party-to-Box fix
+        run: |
+          python3 pkvault-rebuild/patch_pkvault_gen1.py pkvault-src pkhex-src
+          git -C pkvault-src diff --check
+          git -C pkhex-src diff --check
+
+      - name: Apply V8 ROM-hack compatibility layer
+        run: |
+          set -euo pipefail
+          python3 pkvault-rebuild/v8/patch_pkvault_v8.py pkvault-src pkhex-src
+          git -C pkvault-src apply "$GITHUB_WORKSPACE/pkvault-rebuild/v8/alpha34-core.patch"
+          git -C pkvault-src apply "$GITHUB_WORKSPACE/pkvault-rebuild/v8/alpha34-inventory.patch"
+          git -C pkvault-src apply "$GITHUB_WORKSPACE/pkvault-rebuild/v8/alpha34-dex.patch"
+          python3 pkvault-rebuild/v8/generate_uranium_item_profile.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha35.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha36.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha37.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha38.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha39.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha40.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha40b.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha40c.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha41.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha41d.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha42.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha42b.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha42c.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha43.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha44.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha45.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha46.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha47.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha48.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha49.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha50.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51b.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51e.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51f.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51g.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51h.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51i.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51j.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51k.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha51l.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52b.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52c.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52d.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52e.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52f.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52g.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52h1.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52h2.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52h3.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52i.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52j.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52k1.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52k2.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52l.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52m1.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52m2.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52n.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52o.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52p.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52q.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52r1.py pkvault-src pkhex-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52r2.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52s.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52t.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52v.py pkvault-src pkhex-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52w.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52x.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52y.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha52z.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53a1.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53a2.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53a3.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53b.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53c.py pkvault-src
+          python3 -c 'import sys,base64,zlib; sys.stdout.buffer.write(zlib.decompress(base64.b64decode(sys.stdin.buffer.read())))' < pkvault-rebuild/v8/alpha53d-item-evolutions.patch.zlib.b64 | git -C pkvault-src apply -
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53d_guard.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53d_compile.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53e.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53f.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53g.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53h.py pkvault-src pkhex-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53i.py pkvault-src pkhex-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53j.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53k.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53l.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53m.py pkvault-src
+          python3 pkvault-rebuild/v8/patch_pkvault_v8_alpha53n.py pkvault-src
+
+          git -C pkvault-src diff --check
+          git -C pkhex-src diff --check
+          grep -q 'GetIsShinyGBExtendedUnown' pkhex-src/PKHeX.Core/Legality/RNG/Util/ShinyUtil.cs
+          grep -q '1 => 0x99DD' pkhex-src/PKHeX.Core/Legality/RNG/Util/ShinyUtil.cs
+          grep -q '12 => 0xBFD9' pkhex-src/PKHeX.Core/Legality/RNG/Util/ShinyUtil.cs
+          grep -q 'GetShinyGBExtendedUnownDV(form)' pkvault-src/PKVault.Core/storage/services/PkmConvertService/Gen2ExtendedUnownShinyBridge.cs
+          grep -q 'class TakeHeldItemAction' pkvault-src/PKVault.Core/storage/data-action/TakeHeldItemAction.cs
+          grep -q 'DepositHeldItem(' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'HttpPut("pkm/take-held-item")' pkvault-src/PKVault.Core/storage/routes/StorageRoute.cs
+          grep -q "name='take-held-item'" pkvault-src/frontend/src/storage/details/details-actions.tsx
+          grep -q 'This stays undoable until you Save' pkvault-src/frontend/src/storage/details/details-actions.tsx
+          grep -q 'GetDtoByAttachmentRef(string attachmentRef)' pkvault-src/PKVault.Core/db/loader/save/SavePkmLoader.cs
+          grep -q 'GetPKMIdBaseFromId(string id)' pkvault-src/PKVault.Core/db/loader/save/SavePkmLoader.cs
+          grep -q 'SavePkmLoader.GetAttachmentRef(pkmSaveDTO)' pkvault-src/PKVault.Core/storage/data-action/MovePkmAction.cs
+          grep -q 'ResolveAttachedSavePkm' pkvault-src/PKVault.Core/storage/data-action/SynchronizePkmAction.cs
+          grep -q 'CanMoveAttachedToMain => CanMoveToMain;' pkvault-src/PKVault.Core/storage/dto/PkmSaveDTO.cs
+          ! grep -q 'GetDtosByIdBase(pkm.Id)' pkvault-src/PKVault.Core/storage/data-action/MovePkmAction.cs
+          ! grep -q 'move attached cannot be done' pkvault-src/PKVault.Core/storage/data-action/MovePkmAction.cs
+          ! grep -q 'move attached cannot be done' pkvault-src/PKVault.Core/storage/data-action/MovePkmBankAction.cs
+          grep -q 'ShinyUtil.GetIsShinyGBExtendedUnown(DV16)' pkhex-src/PKHeX.Core/PKM/Shared/GBPKM.cs
+          grep -q 'CompatibilityId = "Gen2 Extended Unown Shiny v1"' pkvault-src/PKVault.Core/storage/services/PkmConvertService/Gen2ExtendedUnownShinyBridge.cs
+          grep -q 'ApplyVanillaGen3Shiny(pk3, pk2.Form)' pkvault-src/PKVault.Core/storage/services/PkmConvertService/PK2Converter.cs
+          grep -q 'ApplySilverShiny(pk2, desiredForm)' pkvault-src/PKVault.Core/storage/services/PkmConvertService/PK3Converter.cs
+          grep -q 'targetVersion is GameVersion.GD or GameVersion.C' pkvault-src/PKVault.Core/storage/services/PkmConvertService/PkmSharePropertiesService.cs
+          grep -q 'targetPk2.DV16 = resultPk2.DV16' pkvault-src/PKVault.Core/storage/services/PkmConvertService/PkmSharePropertiesService.cs
+          grep -q 'new("rare-candy", "Utilities", 20000, 10000)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("bottle-cap", "Valuables", 0, 10000, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("gold-bottle-cap", "Valuables", 0, 50000, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q '!price.CanBuy || GetMinimumGeneration(price.Key) <= maxGeneration' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'Bottle Cap + 2 Rare Candies + 10 Ultra Balls + 5 Max Revives' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'Gold Bottle Cap + 2 PP Max + 3 Rare Candies + 20 Ultra Balls' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'SessionDbPath};Pooling=False' pkvault-src/PKVault.Core/db/SessionDbContext.cs
+          grep -q 'RetryFileOperation<T>' pkvault-src/PKVault.Core/db/services/SessionService.cs
+          grep -q 'SessionFileTransitionLock' pkvault-src/PKVault.Core/db/services/SessionService.cs
+          grep -q 'SqliteConnection.ClearAllPools();' pkvault-src/PKVault.Core/db/services/SessionService.cs
+          grep -q 'pkvault-session-{Guid.NewGuid():N}.db' pkvault-src/PKVault.Core/db/services/SessionService.cs
+          grep -q 'source.BackupDatabase(target);' pkvault-src/PKVault.Core/db/services/SessionService.cs
+          grep -q 'TryDeleteRetiredSessionDatabase' pkvault-src/PKVault.Core/db/services/SessionService.cs
+          grep -q 'settings user-id scope owns IMetaLoader/SessionDbContext' pkvault-src/PKVault.Core/settings/services/SettingsService.cs
+          grep -q 'string? TRADE_BOX_ID = null' pkvault-src/PKVault.Core/settings/dto/SettingsDTO.cs
+          grep -q 'bool SHOW_INVENTORY = true' pkvault-src/PKVault.Core/settings/dto/SettingsDTO.cs
+          grep -q 'bool SHOW_SHOP = true' pkvault-src/PKVault.Core/settings/dto/SettingsDTO.cs
+          grep -q 'bool SHOW_QUESTS = true' pkvault-src/PKVault.Core/settings/dto/SettingsDTO.cs
+          grep -q 'settings?.settingsMutable.shoW_INVENTORY !== false' pkvault-src/frontend/src/header/header.tsx
+          grep -q 'settings?.settingsMutable.shoW_SHOP !== false' pkvault-src/frontend/src/header/header.tsx
+          grep -q 'settings?.settingsMutable.shoW_QUESTS !== false' pkvault-src/frontend/src/header/header.tsx
+          grep -q 'TRADE_BOX_ID' pkvault-src/PKVault.Core/storage/data-action/TradeSwapAction.cs
+          grep -q 'only destination used for received Pokemon' pkvault-src/frontend/src/settings/trading/settings-trading-right.tsx
+          grep -q 'HGSSApricornPouch = "ApricornBox"' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'GetApricornCount' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'SetApricornCount' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'EvolutionItemUnlockProgressionKey = "shop.evolution-item.unlocks"' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("metal-coat", "Evolution Items", 25_000, 12_500, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("masterpiece-teacup", "Evolution Items", 50_000, 25_000, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("fire-stone", "Evolution Items", 5_000, 2_500, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("water-stone", "Evolution Items", 5_000, 2_500, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("thunder-stone", "Evolution Items", 5_000, 2_500, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("leaf-stone", "Evolution Items", 5_000, 2_500, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'String(size / 32)' pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q 'size={22}' pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "'elixer': 'elixir'" pkvault-src/frontend/src/hooks/use-static-data.ts
+          grep -q "'max-elixer': 'max-elixir'" pkvault-src/frontend/src/hooks/use-static-data.ts
+          grep -q 'QUEST_SHINY_GAME_IDENTITIES = 28' pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q 'Global Kanto Dex Complete' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'prestige-lgpe-meltan' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'prestige-unova-meloetta' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'prestige-kalos-volcanion' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'prestige-hisui-enamorus' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'CardID == 9034' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'CountRequiredSpeciesInRange' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'Save file is temporarily busy; retry' pkvault-src/PKVault.Core/db/loader/save/SavesLoadersService.cs
+          grep -q 'queryClient.cancelQueries' pkvault-src/frontend/src/storage/actions/actions-panel.tsx
+          grep -q 'class EvolutionService' pkvault-src/PKVault.Core/storage/services/EvolutionService.cs
+          grep -q 'Trigger.UseItem' pkvault-src/PKVault.Core/storage/services/EvolutionService.cs
+          grep -q 'ConsumeBankItem' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'pkm/evolution-items' pkvault-src/PKVault.Core/storage/routes/StorageRoute.cs
+          grep -q 'RecordInAppEvolution' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'RecordInAppEvolution' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'committedEvolutionEvents' pkvault-src/PKVault.Core/storage/services/ActionService.cs
+          grep -q "name='item-evolve'" pkvault-src/frontend/src/storage/details/details-actions.tsx
+          grep -q 'MovePage(int page, int targetPage)' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'DeletePage(int page)' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'MOVE_ITEM_PAGE' pkvault-src/PKVault.Core/storage/data-action/DataAction.cs
+          grep -q 'DELETE_ITEM_PAGE' pkvault-src/PKVault.Core/storage/data-action/DataAction.cs
+          grep -q 'moveInventoryPage' pkvault-src/frontend/src/inventory/inventory-api.ts
+          grep -q 'deleteInventoryPage' pkvault-src/frontend/src/inventory/inventory-api.ts
+          grep -q 'inventory-box-order-left' pkvault-src/frontend/src/inventory/inventory-page-edit.tsx
+          grep -q 'onDelete={state.bankPages.length > 1' pkvault-src/frontend/src/inventory/inventory-panel.tsx
+          grep -q 'easy-trainer-battles-5' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'normal-trainer-battles-15' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'hard-trainer-battles-50' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'ContractMetric.TrainerBattles' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'tracker.TrainerBattleCounts.Count > 0' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'quest-trainer-battles-1000' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'gen9-paldea' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'QUEST_GYM_BADGE_HISTORY = 26' pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q 'return single\[0\] != 0;' pkhex-src/PKHeX.Core/PKM/Shared/PokeList1.cs
+          grep -q 'capacity == 1' pkhex-src/PKHeX.Core/PKM/Shared/PokeList1.cs
+          grep -q '_ => "MissingNo.",' pkvault-src/PKVault.Core/storage/glitch/Gen1GlitchDex.cs
+          ! grep -q '/api/StaticData/gen1-glitch-sprite' pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'RBGlitch095.png' pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'RBGlitch250.png' pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'rbGlitchUrls\[dex\]' pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'yGlitchUrls\[dex\]' pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'missingno={gen1GlitchFront.missingno}' pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'cdn.bulbagarden.net/upload' pkvault-src/frontend/src/img/species-img.tsx
+          ! grep -q 'crashGlitchSprite' pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'new List<BuiltOffer>(6)' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'var daily = slot < 4;' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'return ContractTier.Apex;' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'apex-kanto-gauntlet' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'BuildApexRewards' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'normal-species-12.*10_000' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "'Apex'" pkvault-src/frontend/src/contracts/contract-api.ts
+          grep -q 'new("berry", "Berries", 200, 100)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("persim-berry", "Berries", 200, 100)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          test "$(grep -c '"Berries", 200, 100' pkvault-src/PKVault.Core/shop/ShopService.cs)" -eq 18
+          test -f pkvault-src/PKVault.Core/storage/glitch/Gen1GlitchYellow.cs
+          grep -q '3TrainerPoké' pkvault-src/PKVault.Core/storage/glitch/Gen1GlitchYellow.cs
+          grep -q 'public override GameVersion ContextVersion => Save.Version' pkvault-src/PKVault.Core/storage/dto/PkmSaveDTO.cs
+          grep -q "data-glitch-species='gen1'" pkvault-src/frontend/src/img/species-img.tsx
+          grep -q 'object-fit: contain' pkvault-src/frontend/src/ui/sprite-img/species-img/ui-species-img.module.css
+          grep -q 'contextVersion={contextVersion}' pkvault-src/frontend/src/storage/item/storage-item.tsx
+          grep -q '"x-defend" => "x-defense"' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("x-special", "Battle", 350, 175)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("red-apricorn", "Apricorns", 1000, 100, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'ApricornRainbowAchievementId' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'Apricorn Shop Unlock' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "'Apricorns': 'red-apricorn'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "'Vitamins': 'protein'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "SpeciesConverter.GetNational1(pk.SpeciesInternal) == 0" pkhex-src/PKHeX.Core/PKM/Shared/PokeList1.cs
+          test -f pkvault-src/PKVault.Core/storage/glitch/Gen1GlitchDex.cs
+          grep -q "Gen1GlitchIndex" pkvault-src/PKVault.Core/storage/dto/PkmBaseDTO.cs
+          grep -q "G1GLITCH_" pkvault-src/PKVault.Core/storage/wrapper/ImmutablePKM.cs
+          grep -q "gen1GlitchIndex" pkvault-src/frontend/src/img/species-img.tsx
+          grep -q "Exact Red/Blue glitch-name tiles" pkvault-src/frontend/src/ui/storage/storage-details/ui-details-main.tsx
+          grep -q "suppressTitle?: boolean" pkvault-src/frontend/src/img/species-img.tsx
+          grep -q "suppressTitle={!isSeen}" pkvault-src/frontend/src/romhacks/uranium-pokedex.tsx
+          grep -q "suppressTitle={!isSeen}" pkvault-src/frontend/src/romhacks/insurgence-pokedex.tsx
+          grep -q "POKE_DOLLAR_BANK = 6" pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q "ITEM_SAVE_PROVENANCE = 5" pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q "ITEM_BANK_PAGE_NAMES = 24" pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q "TryLoadShiftedMoneyBank" pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q "TryLoadShiftedPageNames" pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q "AcceptedItemKeys" pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q "acceptedItemKeys: pocket.acceptedItemKeys" pkvault-src/frontend/src/inventory/inventory-move-provider.tsx
+          grep -q "is not compatible with this game/pocket" pkvault-src/frontend/src/inventory/inventory-move-provider.tsx
+          grep -q "ShopCompatibilityDTO" pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q "CompatibleGames: compatibleGames" pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q "getSaveDisplayName" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "moneyBankPendingSave" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "unsaved changes (live" pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'MasterBallUnlockProgressionKey = "shop.master-ball.unlocked"' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("master-ball", "Poké Balls", 3_500_000, 0, true, false)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q "Compatible with " pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "const modeItems = state.items" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "<CategoryList items={modeItems}" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q 'TmUnlockProgressionKey = "shop.tm.unlocks"' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'GetMinimumGeneration' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new(tm, "TMs", 3000, 1500' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'IsMovableItem(pouch.Type, itemKey)' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'InventoryType.TMHMs && IsHmKey' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          ! grep -q "'Stones': 'hard-stone'" pkvault-src/frontend/src/shop/shop-page.tsx
+          ! grep -q "'Key Items': 'coin-case'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q 'ITEM_BANK_PAGE_NAMES' pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q 'string Name,' pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q 'HttpPut("inventory/page")' pkvault-src/PKVault.Core/storage/routes/StorageRoute.cs
+          grep -q "label='Box name'" pkvault-src/frontend/src/inventory/inventory-page-edit.tsx
+          grep -q 'label: p.name' pkvault-src/frontend/src/inventory/inventory-panel.tsx
+          grep -q "QuestClaimAllRequest" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'HttpPost("claim-all")' pkvault-src/PKVault.Core/quest/routes/QuestRoute.cs
+          grep -q "JsonSerializable(typeof(QuestClaimAllRequest))" pkvault-src/PKVault.Core/router/RouteJsonContext.cs
+          grep -q "/api/quest/claim-all" pkvault-src/frontend/src/quests/quest-api.ts
+          grep -q "Claim All (" pkvault-src/frontend/src/quests/quest-page.tsx
+          grep -q "dailyClaimableIds" pkvault-src/frontend/src/quests/quest-page.tsx
+          grep -q "questClaimableIds" pkvault-src/frontend/src/quests/quest-page.tsx
+          grep -q "achievementClaimableIds" pkvault-src/frontend/src/quests/quest-page.tsx
+          grep -q "bool Claimable" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "QuestClaimRequest" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q 'HttpPost("claim")' pkvault-src/PKVault.Core/quest/routes/QuestRoute.cs
+          grep -q "JsonSerializable(typeof(QuestClaimRequest))" pkvault-src/PKVault.Core/router/RouteJsonContext.cs
+          grep -q "READY TO CLAIM" pkvault-src/frontend/src/quests/quest-page.tsx
+          grep -q "/api/quest/claim" pkvault-src/frontend/src/quests/quest-api.ts
+          ! grep -q 'dex-{game.Key}-25' pkvault-src/PKVault.Core/quest/QuestService.cs
+          ! grep -q 'dex-{game.Key}-complete' pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "Pooling=False" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "Pooling=False" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "Mode=ReadOnly;Pooling=False" pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q "SqliteConnection.ClearAllPools();" pkvault-src/PKVault.Core/backup/services/BackupService.cs
+          grep -q 'new("nugget", "Valuables", 0, 5000, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q 'new("big-nugget", "Valuables", 0, 20000, false, true)' pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q "'Valuables': 'nugget'" pkvault-src/frontend/src/shop/shop-page.tsx
+          test -f pkvault-src/PKVault.Core/progression/ProgressionFileStore.cs
+          grep -q "services.AddSingleton<ProgressionFileStore>();" pkvault-src/PKVault.Core/Program.cs
+          grep -q "pkvault-progression.dat" pkvault-src/PKVault.Core/progression/ProgressionFileStore.cs
+          grep -q "LoadMetaValue(MetaKey.QUEST_DAILY_STATE)" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "LoadMetaValue(MetaKey.CONTRACT_STATE)" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "pkvault-quest-toast-seen-v1" pkvault-src/frontend/src/quests/quest-toast.tsx
+          grep -q "pkvault:reload-start" pkvault-src/frontend/src/header/header.tsx
+          grep -q "enabled: !reloadPaused" pkvault-src/frontend/src/quests/quest-page.tsx
+          grep -q "PROGRESSION_CLOCK_STATE" pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q "PersistMetaToMainDb" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "PersistMetaToMainDb" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "sessionStartedLocal" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "timeZoneId" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "ApplyProgressionMoneyDelta" pkvault-src/PKVault.Core/storage/services/ItemBankService.cs
+          grep -q "ApplyProgressionMoneyDelta(-cost)" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "vaultCaughtSpecies" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "currentCaught.Concat(vaultCaughtSpecies)" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "return dto.IdBase;" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "return dto.IdBase;" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "IPkmVariantLoader pkmVariantLoader" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "RememberVaultPokemon" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "GetPkmIdentity(PkmBaseDTO dto)" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "GetPkmIdentity(PkmBaseDTO dto)" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "Treat Pokémon already stored in local PKVault as previously owned" pkvault-src/PKVault.Core/quest/QuestService.cs
+          grep -q "height: rowHeight" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "const innerHeight" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "boxSizing: 'border-box'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "Thirty Species Hunt" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'R("rare-candy", 10), R("ultra-ball", 30), R("full-restore", 8), R("pp-up", 4)' pkvault-src/PKVault.Core/contract/ContractService.cs
+          ! grep -q 'hard-species-30.*R("rare-candy", 20)' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'R("fire-stone", 1)' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q 'R("pp-up", 10)' pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "services.AddScoped<ContractController>();" pkvault-src/PKVault.Core/Program.cs
+          test -f pkvault-src/PKVault.Core/contract/ContractService.cs
+          test -f pkvault-src/PKVault.Core/contract/ContractController.cs
+          test -f pkvault-src/frontend/src/contracts/contract-api.ts
+          grep -q "typeof(ContractController)" pkvault-src/PKVault.Core/router/CoreRouter.cs
+          grep -q "CONTRACT_STATE" pkvault-src/PKVault.Core/db/entity/MetaEntity.cs
+          grep -q "JsonSerializable(typeof(ContractStateDTO))" pkvault-src/PKVault.Core/router/RouteJsonContext.cs
+          grep -q "Contract Board" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "value='contracts'" pkvault-src/frontend/src/quests/quest-page.tsx
+          grep -q "roll < 85" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "mythical-mewtwo" pkvault-src/PKVault.Core/contract/ContractService.cs
+          grep -q "visibleCatalogRows = Math.max(6, Math.round(12 / shopScale))" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "catalogViewportRef" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "rowHeight={catalogRowHeight}" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "\[ 50, 75, 100, 125, 150, 175, 200 \]" pkvault-src/frontend/src/ui/layout/header/sub-header/ui-sprite-sizing-button.tsx
+          grep -q "\-\-mantine-scale': shopScale" pkvault-src/frontend/src/shop/shop-page.tsx
+          ! grep -q "automaticDisplayScale" pkvault-src/frontend/src/shop/shop-page.tsx
+          ! grep -q "useViewportSize" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "fullWidth" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "calc(170px \* var(--mantine-scale, 1))" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "calc(64px \* var(--mantine-scale, 1))" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "scrollbarSize={8}" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "calc(38px \* var(--mantine-scale, 1))" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "calc(116px \* var(--mantine-scale, 1))" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "scrollbarSize={8}" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "useSpriteSizeLocalStorage('storage-sprite-size')" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "shopScale = Math.max(0.5, shopScaleRaw)" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "'shop': () => <Group" pkvault-src/frontend/src/header/header.tsx
+          grep -q "localStorageKey='storage-sprite-size'" pkvault-src/frontend/src/header/header.tsx
+          grep -q "MAX" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "sellRemaining" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "basketCount={basket\[item.key\] ?? 0}" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "<Group wrap='nowrap' gap='sm' pt={4}>" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "defaultValue: 'game'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "label: 'In-game'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "'TMs': 'tm01'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "'Evolution Items': 'fire-stone'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "SortOrder: sortOrder" pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q "const SHOP_GREEN = '#2eaf3c'" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "const QuantityControl" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "Grid2X2Icon" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "Category:</Text>" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "actionButtonStyle(SHOP_RED" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "actionButtonStyle(SHOP_GREEN" pkvault-src/frontend/src/shop/shop-page.tsx
+          test -f pkvault-src/PKVault.Core/shop/ShopService.cs
+          test -f pkvault-src/PKVault.Core/shop/ShopController.cs
+          test -f pkvault-src/frontend/src/shop/shop-page.tsx
+          test -f pkvault-src/frontend/src/shop/shop-api.ts
+          grep -q "PKVault Shop purchase" pkvault-src/PKVault.Core/shop/ShopService.cs
+          grep -q "pkvault-shop-buy-basket" pkvault-src/frontend/src/shop/shop-page.tsx
+          grep -q "typeof(ShopController)" pkvault-src/PKVault.Core/router/CoreRouter.cs
+          grep -q "JsonSerializable(typeof(ShopStateDTO))" pkvault-src/PKVault.Core/router/RouteJsonContext.cs
+          grep -q "JsonSerializable(typeof(ShopTransactionRequestDTO))" pkvault-src/PKVault.Core/router/RouteJsonContext.cs
+          grep -q "type='always'" pkvault-src/frontend/src/shop/shop-page.tsx
+          test -f pkvault-src/PKVault.Core/romhacks/essentials/EssentialsItemProfile.Generated.cs
+          test "$(grep -c '] = new(' pkvault-src/PKVault.Core/romhacks/essentials/EssentialsItemProfile.Generated.cs)" -ge 500
+          git -C pkvault-src diff --check
+          git -C pkhex-src diff --check
+
+      - name: Package pinned Pokémon Uranium PC icons
+        run: |
+          set -euo pipefail
+          mkdir -p pkvault-src/frontend/public/romhacks/uranium/icons
+          curl -fL --retry 3 https://github.com/infinitel8p/PokeDexSprites/archive/ea3cd293eff3ae5dc9af3a97d1c212204f011204.tar.gz -o /tmp/uranium-sprites.tar.gz
+          rm -rf /tmp/uranium-sprites
+          mkdir -p /tmp/uranium-sprites
+          tar -xzf /tmp/uranium-sprites.tar.gz -C /tmp/uranium-sprites --strip-components=1
+          cp /tmp/uranium-sprites/Uranium/Sprites/Icon*.gif pkvault-src/frontend/public/romhacks/uranium/icons/
+          icon_count="$(find pkvault-src/frontend/public/romhacks/uranium/icons -maxdepth 1 -name 'Icon*.gif' | wc -l)"
+          test "$icon_count" -eq 200
+          test -f pkvault-src/frontend/public/romhacks/uranium/icons/Icon003.gif
+          cat > pkvault-src/frontend/public/romhacks/uranium/ASSET_SOURCE.txt <<'EOF'
+          Pokémon Uranium PC/party icons
+          Source: infinitel8p/PokeDexSprites
+          Commit: ea3cd293eff3ae5dc9af3a97d1c212204f011204
+          Paths: Uranium/Sprites/Icon001.gif .. Icon200.gif
+          EOF
+          echo "PASS: packaged 200 Uranium PC/party icons"
+
+      - name: Package static Pokémon Uranium battle-front sprites
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pillow
+          mkdir -p pkvault-src/frontend/public/romhacks/uranium/front
+          python3 <<'PY'
+          from concurrent.futures import ThreadPoolExecutor, as_completed
+          from io import BytesIO
+          from pathlib import Path
+          from urllib.error import HTTPError
+          from urllib.request import Request, urlopen
+          from PIL import Image
+
+          commit = "c2b4308c214f164487ec9de8c1645fd978b2943e"
+          base = f"https://raw.githubusercontent.com/Quickshoters/PokemonGodot/{commit}/Graphics/Battlers"
+          out = Path("pkvault-src/frontend/public/romhacks/uranium/front")
+          out.mkdir(parents=True, exist_ok=True)
+
+          def download(species_id: int):
+              stem = f"{species_id:03d}"
+              candidates = [
+                  f"{stem}.png",
+                  f"{stem}.PNG",
+                  f"{stem}_1.png",
+                  f"{stem}_1.PNG",
+              ]
+              data = None
+              source = None
+              for name in candidates:
+                  try:
+                      req = Request(f"{base}/{name}", headers={"User-Agent": "PKVault-RedFox-build"})
+                      with urlopen(req, timeout=30) as response:
+                          data = response.read()
+                      source = name
+                      break
+                  except HTTPError as ex:
+                      if ex.code != 404:
+                          raise
+              if data is None:
+                  raise RuntimeError(f"No front battler found for {stem}")
+
+              image = Image.open(BytesIO(data)).convert("RGBA")
+              # Uranium uses horizontal animation sheets for some battlers.
+              # PKVault intentionally uses only the first 80x80 front frame.
+              canvas = Image.new("RGBA", (80, 80), (0, 0, 0, 0))
+              crop = image.crop((0, 0, min(80, image.width), min(80, image.height)))
+              canvas.paste(crop, (0, 0), crop)
+              canvas.save(out / f"{stem}.png", format="PNG", optimize=True)
+              return species_id, source, image.size
+
+          with ThreadPoolExecutor(max_workers=16) as pool:
+              futures = [pool.submit(download, i) for i in range(1, 201)]
+              for future in as_completed(futures):
+                  species_id, source, size = future.result()
+                  print(f"{species_id:03d}: {source} {size[0]}x{size[1]} -> 80x80 static")
+
+          files = list(out.glob("*.png"))
+          if len(files) != 200:
+              raise SystemExit(f"Expected 200 static Uranium front sprites, got {len(files)}")
+          PY
+
+          python3 pkvault-rebuild/v8/fix_uranium_blank_fronts.py
+          test -f pkvault-src/frontend/public/romhacks/uranium/front/003.png
+          test -f pkvault-src/frontend/public/romhacks/uranium/front/136.png
+          test -f pkvault-src/frontend/public/romhacks/uranium/front/194.png
+          test "$(find pkvault-src/frontend/public/romhacks/uranium/front -maxdepth 1 -name '*.png' | wc -l)" -eq 200
+          python3 <<'PY'
+          from PIL import Image
+          from pathlib import Path
+          for species in (198, 199):
+              path = Path(f"pkvault-src/frontend/public/romhacks/uranium/front/{species:03d}.png")
+              image = Image.open(path).convert("RGBA")
+              if image.getchannel("A").getbbox() is None:
+                  raise SystemExit(f"Uranium front sprite {species} is still fully transparent")
+          print("PASS: Aotius and Mutios front sprites are visible")
+          PY
+          echo "PASS: packaged 200 nonanimated 80x80 Uranium front battle sprites"
+
+      - name: Package Pokémon Insurgence Delta and fakemon sprites
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pillow
+          mkdir -p pkvault-src/frontend/public/romhacks/insurgence/front
+          python3 <<'PY'
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+
+          source = Path("/tmp/uranium-sprites/Insurgence/Pokemon")
+          out = Path("pkvault-src/frontend/public/romhacks/insurgence/front")
+          out.mkdir(parents=True, exist_ok=True)
+
+          # Delta species are #727-924 in Insurgence's local dex.
+          for species_id in range(727, 925):
+              src = source / f"{species_id}.png"
+              if not src.exists():
+                  raise SystemExit(f"Missing pinned Insurgence sprite {src}")
+
+              image = Image.open(src).convert("RGBA")
+              bbox = image.getchannel("A").getbbox()
+              if bbox:
+                  image = image.crop(bbox)
+              image.thumbnail((72, 72), Image.Resampling.NEAREST)
+
+              canvas = Image.new("RGBA", (80, 80), (0, 0, 0, 0))
+              canvas.alpha_composite(
+                  image,
+                  ((80 - image.width) // 2, (80 - image.height) // 2),
+              )
+              canvas.save(out / f"{species_id:03d}.png", format="PNG", optimize=True)
+
+          # MISSINGNO (#722) deliberately has no generated ROM-hack sprite file.
+          # Alpha40 renders it with PKVault's existing Gen-1 MISSINGNO image so
+          # Insurgence #722 is visually identical to the supported Gen-1 glitch.
+
+          # The pinned public sprite pack ends at #924. UFI (#925) is still
+          # part of the dex, so keep it visible with a deterministic placeholder
+          # rather than a broken/transparent image.
+          canvas = Image.new("RGBA", (80, 80), (0, 0, 0, 0))
+          draw = ImageDraw.Draw(canvas)
+          draw.rounded_rectangle((8, 8, 72, 72), radius=10, fill=(55, 55, 65, 255))
+          draw.text((40, 40), "UFI", anchor="mm", fill=(255, 255, 255, 255))
+          canvas.save(out / "925.png", format="PNG", optimize=True)
+
+          files = list(out.glob("*.png"))
+          if len(files) != 199:
+              raise SystemExit(f"Expected 199 Insurgence Delta/fakemon sprite files (#727-925), got {len(files)}")
+          print("PASS: packaged Insurgence #727-925 sprites; #722 reuses PKVault Gen-1 MISSINGNO art")
+          PY
+
+          test ! -f pkvault-src/frontend/public/romhacks/insurgence/front/722.png
+          test -f pkvault-src/frontend/public/romhacks/insurgence/front/727.png
+          test -f pkvault-src/frontend/public/romhacks/insurgence/front/924.png
+          test -f pkvault-src/frontend/public/romhacks/insurgence/front/925.png
+
+
+      - name: Reconstruct fork commit and perform upstream merge
+        id: migrate
+        run: |
+          bash pkvault-cobblemon/migrate-253.sh
+
+      - name: Upload migration audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pkvault-253-migration-audit
+          path: migration-audit/
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Stop on unresolved migration or separate branch review
+        run: |
+          test -f migration-audit/merge-clean
+          # A clean textual merge is not proof of behavioral compatibility.
+          # The divergent inventory-performance branch and newer PKHeX API
+          # still require a reviewed port before a release build is allowed.
+          echo "Migration candidate only; release gate intentionally closed."
