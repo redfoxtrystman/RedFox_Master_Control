@@ -615,8 +615,42 @@ jobs:
       - name: Validate frontend with regenerated API
         run: docker build pkvault-src --target frontend-check -t glaziola-pkvault-253-check
 
-      - name: Keep release gate closed pending regression and performance branch review
-        run: echo "Candidate compiled; no release until compatibility and Cobblemon tests pass."
+      - name: Run migrated upstream backend regression tests
+        run: dotnet test --project pkvault-src/PKVault.Core.Tests/PKVault.Core.Tests.csproj -c Release
+
+      - name: Apply Cobblemon preview to reconstructed customized fork
+        run: python3 pkvault-cobblemon/apply-desktop-preview.py pkvault-src
+
+      - name: Compile combined core and regenerate combined API
+        run: |
+          set -euo pipefail
+          dotnet build pkvault-src/PKVault.Core/PKVault.Core.csproj -c Release
+          dotnet run --project "$RUNNER_TEMP/schema" -- "$GITHUB_WORKSPACE/pkvault-src/PKVault.Core/swagger.json"
+
+      - name: Validate combined frontend
+        run: docker build pkvault-src --target frontend-check -t glaziola-pkvault-253-combined-check
+
+      - name: Compile Windows x64 development candidate (read-only, not release)
+        run: |
+          set -euo pipefail
+          docker build pkvault-src --target desktop --build-arg RID=win-x64 --build-arg VERSION=2.5.3-glaziola-cobblemon-preview -t glaziola-pkvault-253-desktop-preview
+          mkdir -p development-build
+          cid=$(docker create glaziola-pkvault-253-desktop-preview)
+          trap 'docker rm "$cid" >/dev/null' EXIT
+          docker cp "$cid:/app/." development-build/
+          test -s development-build/PKVault.exe
+          printf '%s\n' 'DEVELOPMENT ONLY. Live transfers disabled. Do not use with primary saves. Native icon capture requires an opt-in Minecraft client and runtime testing.' > development-build/README-DEVELOPMENT.txt
+
+      - name: Upload non-release Windows development candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: PKVault-2.5.3-Glaziola-read-only-DEVELOPMENT-win-x64
+          path: development-build/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Keep release gate closed pending actual Minecraft transfer and render tests
+        run: echo "Development candidate only. No final release."
 
   standalone-tests:
     runs-on: ubuntu-latest
@@ -675,3 +709,18 @@ jobs:
           dotnet run --project "$RUNNER_TEMP/preview-schema" -- "$GITHUB_WORKSPACE/preview-src/PKVault.Core/swagger.json"
       - name: Validate preview frontend
         run: docker build preview-src --target frontend-check -t glaziola-cobblemon-preview-check
+
+  bridge-fabric-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Compile Fabric bridge against mapped game dependencies
+        run: gradle -p pkvault-cobblemon/bridge compileJava --stacktrace
