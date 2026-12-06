@@ -8,7 +8,7 @@ import { UIPokedexMainSection } from '../../ui/pokedex/main/section/ui-pokedex-m
 import { UIPokedexItemRaw } from '../../ui/pokedex/pokedex-item/ui-pokedex-item-raw';
 
 export const CobblemonDexList: React.FC = () => {
-    const { snapshot, error, search, generation } = useCobblemonDex();
+    const { snapshot, error, search, generation, status } = useCobblemonDex();
     const [selected, setSelected] = React.useState<string>();
     const showForms = Route.useSearch({ select: s => s.showForms ?? false });
     const showGenders = Route.useSearch({ select: s => s.showGenders ?? false });
@@ -18,9 +18,17 @@ export const CobblemonDexList: React.FC = () => {
         <UIPokedexMain mah='100%'>
             {error && <Alert color='red'>{error}</Alert>}
             {!snapshot && !error && <Text p='md'>Link an open Cobblemon world to view its registry and PC collection.</Text>}
-            {snapshot && <Alert color='blue' mb='sm'>Read-only registry preview. PC ownership is live; seen and caught history, native renders and transfers are not enabled yet.</Alert>}
+            {snapshot && <Alert color='blue' mb='sm'>Read-only registry preview. Native seen/caught history and PC ownership are live. Transfers remain disabled; icon capture is experimental.</Alert>}
             {groups.map((group, index) => {
-                const entries = group.species.filter(s => !query || s.name.toLowerCase().includes(query) || s.id.includes(query) || String(s.nationalPokedexNumber ?? '').startsWith(query));
+                const entries = group.species.filter(s => {
+                    const details = snapshot?.species.find(v => v.id === s.id);
+                    const pc = snapshot?.entries.filter(v => v.speciesId === s.id) ?? [];
+                    if (status === 'seen' && details?.knowledge !== 'SEEN' && details?.knowledge !== 'OWNED') return false;
+                    if (status === 'caught' && details?.knowledge !== 'OWNED') return false;
+                    if (status === 'pc' && !pc.length) return false;
+                    if (status === 'shiny' && !pc.some(v => v.shiny)) return false;
+                    return !query || s.name.toLowerCase().includes(query) || s.id.includes(query) || String(s.nationalPokedexNumber ?? '').startsWith(query);
+                });
                 if (!entries.length) return null;
                 return <React.Fragment key={group.key}>
                     <Card.Section withBorder inheritPadding>
@@ -39,18 +47,22 @@ export const CobblemonDexList: React.FC = () => {
                                     const genders = showGenders ? form?.genders ?? details?.forms[0]?.genders ?? [] : [];
                                     return (genders.length ? genders : [undefined]).map(gender => {
                                         const key = s.id+':'+formIndex+':'+(gender ?? '');
-                                        const owned = snapshot?.counts.get(s.id) ?? 0;
+                                        const matching = snapshot?.entries.filter(v => v.speciesId === s.id && (!form || v.form === form.name) && (!gender || v.gender === gender)) ?? [];
+                                        const owned = matching.length;
+                                        const knowledge = form ? form.knowledge : details?.knowledge;
+                                        const reveal = owned > 0 || knowledge === 'SEEN' || knowledge === 'OWNED';
                                         // Variant icons must match their exact native key. Never show a
                                         // different form/gender's render as a substitute.
-                                        const icon = snapshot?.icons.get(form || gender ? key : s.id);
+                                        const ownedIcon = matching.find(v => v.iconKey && (status !== 'shiny' || v.shiny))?.iconKey;
+                                        const icon = (ownedIcon ? snapshot?.icons.get(ownedIcon) : undefined) ?? snapshot?.icons.get(form || gender ? key : s.id);
                                         return <UIPokedexItemRaw key={key} id={'cobblemon-'+key}
                                             species={s.nationalPokedexNumber} label={s.name}
                                             form={[form?.name, gender].filter(Boolean).join(' ') || undefined}
                                             selected={selected === key} onClick={() => setSelected(key)}>
                                             <Stack gap={0} align='center'>
-                                                <CobblemonDexIcon icon={icon} revealed={owned > 0} />
+                                                <CobblemonDexIcon icon={icon} revealed={reveal} />
                                                 <Text size='xs' maw='100%' truncate>{s.name}</Text>
-                                                <Text size='xs' c='dimmed'>PC: {owned}</Text>
+                                                <Text size='xs' c='dimmed'>{knowledge === 'OWNED' ? 'Caught' : knowledge === 'SEEN' ? 'Seen' : 'Unregistered'} · PC: {owned}</Text>
                                             </Stack>
                                         </UIPokedexItemRaw>;
                                     });

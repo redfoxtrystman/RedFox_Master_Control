@@ -46,7 +46,8 @@ public final class MinecraftPcBridge {
             })));
     }
     public void tick(MinecraftServer server) { if(endpoint!=null && ++ticks % 40==0) refresh(server); }
-    private JsonArray exportSpeciesRegistry() {
+    private JsonArray exportSpeciesRegistry(ServerPlayer player) {
+        var dex = Cobblemon.INSTANCE.getPlayerDataManager().getPokedexData(player);
         JsonArray entries = new JsonArray();
         for (var species : PokemonSpecies.getSpecies()) {
             JsonObject entry = new JsonObject();
@@ -54,6 +55,7 @@ public final class MinecraftPcBridge {
             entry.addProperty("name", species.getName());
             entry.addProperty("nationalPokedexNumber", species.getNationalPokedexNumber());
             entry.addProperty("implemented", species.getImplemented());
+            entry.addProperty("knowledge", dex.getHighestKnowledgeForSpecies(species.getResourceIdentifier()).name());
             JsonArray labels = new JsonArray();
             species.getLabels().stream().sorted().forEach(labels::add);
             entry.add("labels", labels);
@@ -67,6 +69,9 @@ public final class MinecraftPcBridge {
                 formIndex++;
                 JsonObject f = new JsonObject();
                 f.addProperty("name", form.getName());
+                var record=dex.getSpeciesRecord(species.getResourceIdentifier());
+                var formRecord=record==null ? null : record.getFormRecord(form.getName());
+                f.addProperty("knowledge", formRecord==null ? "UNREGISTERED" : formRecord.getKnowledge().name());
                 JsonArray aspects = new JsonArray();
                 form.getAspects().stream().sorted().forEach(aspects::add);
                 f.add("aspects", aspects);
@@ -102,12 +107,18 @@ public final class MinecraftPcBridge {
                     var pokemon=pc.get(position); if(pokemon==null) continue;
                     JsonObject slot=new JsonObject(); slot.addProperty("index",s); slot.addProperty("id",pokemon.getUuid().toString());
                     slot.addProperty("speciesId",pokemon.getSpecies().getResourceIdentifier().toString());
+                    slot.addProperty("form",pokemon.getForm().getName());
+                    slot.addProperty("gender",pokemon.getGender().name());
+                    slot.addProperty("shiny",pokemon.getShiny());
+                    slot.addProperty("level",pokemon.getLevel());
+                    slot.addProperty("iconKey","owned:"+pokemon.getUuid());
+                    ICONS.request(worldSession,"owned:"+pokemon.getUuid(),pokemon.getSpecies().getResourceIdentifier().toString(),java.util.Set.copyOf(pokemon.getAspects()));
                     slot.add("native",pokemon.saveToJSON(player.registryAccess(),new JsonObject())); slots.add(slot);
                 }
                 entry.add("slots",slots); boxes.add(entry);
             }
             snapshot.add("boxes",boxes);
-            snapshot.add("speciesRegistry", exportSpeciesRegistry());
+            snapshot.add("speciesRegistry", exportSpeciesRegistry(player));
             JsonArray icons=new JsonArray();
             for(var icon:ICONS.snapshot(worldSession)) {
                 if(icon.key().equals(NativeIconExchange.GRASS)) snapshot.addProperty("grassBlockIconUrl",icon.dataUrl());

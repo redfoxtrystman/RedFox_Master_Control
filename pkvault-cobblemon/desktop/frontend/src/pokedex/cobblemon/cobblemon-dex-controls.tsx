@@ -14,11 +14,14 @@ export const CobblemonModeToggle: React.FC = () => {
 };
 
 export const CobblemonConnectionControls: React.FC = () => {
-    const { snapshot, error, linking, linked, connect, disconnect, search, setSearch, generation, setGeneration } = useCobblemonDex();
+    const { snapshot, error, linking, linked, connect, disconnect, search, setSearch, status, setStatus, generation, setGeneration } = useCobblemonDex();
     const [port, setPort] = React.useState('');
     const [token, setToken] = React.useState('');
     return <Stack gap='xs'>
         <TextInput label='Species' value={search} onChange={e => setSearch(e.currentTarget.value)} />
+        <Select label='Status' value={status} allowDeselect={false}
+            data={[{value:'all',label:'All'},{value:'seen',label:'Seen'},{value:'caught',label:'Caught'},{value:'pc',label:'In PC'},{value:'shiny',label:'Shiny in PC'}]}
+            onChange={v => setStatus(v === 'seen' || v === 'caught' || v === 'pc' || v === 'shiny' ? v : 'all')} />
         <Select label='Generations' value={generation} allowDeselect={false}
             data={[{ value: 'all', label: 'All' }, ...(snapshot?.groups ?? []).map(g => ({ value: g.key, label: (g.origin === 'addon' ? 'Modded — ' : '')+(g.generation ? 'Generation '+g.generation : 'Unassigned') }))]}
             onChange={v => setGeneration(v ?? 'all')} />

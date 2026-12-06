@@ -1,8 +1,9 @@
 import { groupCobblemonDex, type CobblemonSpecies, type DexGroup } from './group-cobblemon-dex';
 
 type OfficialSpecies = { id: string; nationalPokedexNumber: number; generation: number };
-export type RegistryForm = { name: string; aspects: string[]; genders: string[] };
-export type RegistrySpecies = CobblemonSpecies & { implemented: boolean; forms: RegistryForm[] };
+export type Knowledge = 'UNREGISTERED' | 'SEEN' | 'OWNED';
+export type RegistryForm = { name: string; aspects: string[]; genders: string[]; knowledge?: Knowledge };
+export type RegistrySpecies = CobblemonSpecies & { implemented: boolean; forms: RegistryForm[]; knowledge?: Knowledge };
 const object = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected an object');
   return value as Record<string, unknown>;
@@ -14,6 +15,11 @@ const text = (v: unknown): string => {
 const strings = (v: unknown): string[] => {
   if (!Array.isArray(v)) throw new Error('Expected list');
   return v.map(text);
+};
+const knowledge = (v: unknown): Knowledge | undefined => {
+  if (v === undefined) return undefined;
+  if (v === 'UNREGISTERED' || v === 'SEEN' || v === 'OWNED') return v;
+  throw new Error('Invalid Pokédex knowledge');
 };
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const id = (v: unknown): string => {
@@ -44,8 +50,8 @@ export function parseRegistrySnapshot(input: unknown, official: readonly Officia
     const match = known && known.nationalPokedexNumber === number ? known : undefined;
     if (typeof raw.implemented !== 'boolean' || !Array.isArray(raw.forms)) throw new Error('Invalid species registry metadata');
     return { id: key, name: text(raw.name), origin: match ? 'official' : 'addon', nationalPokedexNumber: number,
-      generation: match?.generation, labels: strings(raw.labels), implemented: raw.implemented,
-      forms: raw.forms.map((entry: unknown) => { const f = object(entry); return { name: text(f.name), aspects: strings(f.aspects), genders: strings(f.genders) }; }) };
+      generation: match?.generation, labels: strings(raw.labels), implemented: raw.implemented, knowledge: knowledge(raw.knowledge),
+      forms: raw.forms.map((entry: unknown) => { const f = object(entry); return { name: text(f.name), aspects: strings(f.aspects), genders: strings(f.genders), knowledge: knowledge(f.knowledge) }; }) };
   });
 }
 export function groupRegistrySnapshot(input: unknown, official: readonly OfficialSpecies[]): DexGroup[] {
