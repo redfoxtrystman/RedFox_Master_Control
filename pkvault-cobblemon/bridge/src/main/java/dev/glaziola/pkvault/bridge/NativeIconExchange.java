@@ -29,6 +29,7 @@ public final class NativeIconExchange {
     private void clear(){requests.clear();pending.clear();images.clear();files.clear();attempted.clear();encodedChars=0;}
     public synchronized void stop(){session=null;clear();global=null;local=null;scope=null;}
     public synchronized boolean active(){return session!=null;}
+    public synchronized UUID activeSession(){return session;}
     public synchronized void configure(Path global,Path local,String scope){
         if(Objects.equals(this.global,global)&&Objects.equals(this.local,local)&&Objects.equals(this.scope,scope))return;
         this.global=global;this.local=local;this.scope=scope;

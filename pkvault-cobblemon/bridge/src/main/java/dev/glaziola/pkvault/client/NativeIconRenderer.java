@@ -36,11 +36,16 @@ public final class NativeIconRenderer {
     private static Path previousWorld;
     private static Object previousResources;
     private static String fingerprint;
+    private static UUID previousSession;
+    private static int previousSpeciesCount=-1;
     private NativeIconRenderer(){}
     private static void prepare(Minecraft mc,long now)throws IOException{
         Path world=mc.getSingleplayerServer()==null?null:mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT);
         var resources=mc.getResourceManager();
-        boolean changed=!Objects.equals(world,previousWorld)||resources!=previousResources;
+        UUID currentSession=MinecraftPcBridge.ICONS.activeSession();
+        int speciesCount=PokemonSpecies.getSpecies().size();
+        boolean changed=!Objects.equals(world,previousWorld)||resources!=previousResources||!Objects.equals(currentSession,previousSession)||speciesCount!=previousSpeciesCount;
+        previousSession=currentSession;previousSpeciesCount=speciesCount;
         if(!changed&&now<nextScan)return;
         nextScan=now+30_000_000_000L;
         previousWorld=world;previousResources=resources;
@@ -58,8 +63,38 @@ public final class NativeIconRenderer {
                 if(!species.getImplemented())continue;
                 queueSpecies(STARTUP,STARTUP_SESSION,species);
             }
+            if(!enteredWorld)queueResolvers(resources,STARTUP,STARTUP_SESSION);
         }else{
             MinecraftPcBridge.ICONS.configure(root,world.resolve("pkvault/icons"),fingerprint);
+            if(currentSession!=null)queueResolvers(resources,MinecraftPcBridge.ICONS,currentSession);
+        }
+    }
+    // Read the same active resolver resources Cobblemon consumes, including
+    // addon skins and arbitrary aspect sets not represented by gender/forms.
+    // Unregistered species cannot be passed to drawProfilePokemon safely.
+    private static void queueResolvers(net.minecraft.server.packs.resources.ResourceManager resources,NativeIconExchange exchange,UUID session){
+        var known=new HashSet<String>();
+        for(var species:PokemonSpecies.getSpecies())if(species.getImplemented())known.add(species.getResourceIdentifier().toString());
+        if(known.isEmpty())return;
+        for(String directory:List.of("bedrock/species","bedrock/pokemon/resolvers")){
+            for(var resource:resources.listResources(directory,id->id.getPath().endsWith(".json")).values()){
+                try(var input=resource.open()){
+                    var bytes=input.readNBytes(2_000_001);if(bytes.length>2_000_000)continue;
+                    var root=com.google.gson.JsonParser.parseString(new String(bytes,java.nio.charset.StandardCharsets.UTF_8));
+                    if(!root.isJsonObject())continue;
+                    var obj=root.getAsJsonObject();
+                    if(!obj.has("name")||!obj.get("name").isJsonPrimitive()||!obj.has("variations")||!obj.get("variations").isJsonArray())continue;
+                    String id=obj.get("name").getAsString();if(!known.contains(id))continue;
+                    for(var item:obj.getAsJsonArray("variations")){
+                        if(!item.isJsonObject())continue;var v=item.getAsJsonObject();
+                        if(!v.has("aspects")||!v.get("aspects").isJsonArray())continue;
+                        var aspects=new TreeSet<String>();for(var aspect:v.getAsJsonArray("aspects"))
+                            if(aspect.isJsonPrimitive()&&aspect.getAsJsonPrimitive().isString())aspects.add(aspect.getAsString());
+                        String key=id+":aspects:"+NativeIconCache.hash(String.join("\n",aspects));
+                        exchange.request(session,key,id,aspects);
+                    }
+                }catch(IOException|RuntimeException ignored){/* non-Pokemon resolver or incompatible pack */}
+            }
         }
     }
     public static void queueSpecies(NativeIconExchange exchange,UUID session,com.cobblemon.mod.common.pokemon.Species species){
