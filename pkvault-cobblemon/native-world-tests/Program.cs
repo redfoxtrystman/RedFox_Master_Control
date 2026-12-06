@@ -112,6 +112,24 @@ try
     try{await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",0,0);throw new Exception("party duplicate accepted");}
     catch(InvalidOperationException){Check(true,"party duplicate rejected");}
     Check(CobblemonOfflineMove.Decompress(File.ReadAllBytes(pc)).SequenceEqual(original),"rejection leaves PC unchanged");
+    File.Delete(Path.Combine(partyRoot,player+".dat"));
+    File.Delete(Path.Combine(newPartyDir,player+".json"));
+    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",0,0,"42",7);
+    var dest=await CobblemonWorldReader.Read(newWorld);
+    await CobblemonOfflineBank.Attach(dest,newWorld,storage);
+    Check(dest["nativeBank"]!.AsArray().Count==1,"shared custody visible in second world of same player");
+    try{await CobblemonOfflineBank.Transfer(newWorld,storage,player,pokemon,"WITHDRAW",0,0);throw new Exception("unregistered destination species accepted");}
+    catch(InvalidOperationException){Check(true,"unknown destination species rejected");}
+    Check((await CobblemonOfflineBank.SharedSlots(storage)).Count==1,"incompatible destination retains shared custody");
+    var destCache=Path.Combine(newWorld,"pkvault");Directory.CreateDirectory(destCache);
+    var metadata=new JsonObject{["schema"]=1,["playerId"]=player.ToString("D"),["speciesRegistry"]=new JsonArray(new JsonObject{["id"]="addon:unknown_mon",["implemented"]=true,["forms"]=new JsonArray(new JsonObject{["name"]="custom_form"})})};
+    File.WriteAllText(Path.Combine(destCache,"snapshot.json"),CobblemonWorldReader.Serialize(metadata));
+    await CobblemonOfflineBank.Transfer(newWorld,storage,player,pokemon,"WITHDRAW",0,0);
+    var received=await CobblemonWorldReader.Read(newWorld);
+    Check(received["boxes"]![0]!["slots"]![0]!["id"]!.GetValue<string>()==pokemon.ToString("D"),"compatible second world receives original UUID");
+    var extractedDestination=CobblemonOfflineMove.ExtractNbt(File.ReadAllBytes(created!),pokemon,0,0);
+    Check(extractedDestination.Payload.SequenceEqual(extracted.Payload),"cross-world withdrawal preserves exact native NBT payload");
+    Check((await CobblemonOfflineBank.SharedSlots(storage)).Count==0,"cross-world withdrawal releases the original shared slot");
 }
 finally{if(Directory.Exists(temp))Directory.Delete(temp,true);}
 Console.WriteLine($"{checks} native world assertions passed");

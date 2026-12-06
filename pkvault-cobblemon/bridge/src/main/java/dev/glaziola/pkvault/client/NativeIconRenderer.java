@@ -32,7 +32,7 @@ public final class NativeIconRenderer {
         // explicitly disable capture for incompatible renderer/shader mods.
         if(!Boolean.parseBoolean(System.getProperty("pkvault.nativeIcons","true")) || failed || !RenderSystem.isOnRenderThread()) return;
         Minecraft mc=Minecraft.getInstance();
-        if(mc.level==null || mc.screen!=null || !mc.hasSingleplayerServer()) return;
+        if(mc.level==null || !mc.hasSingleplayerServer()) return;
         long now=System.nanoTime();
         if(now<nextFrame) return;
         nextFrame=now+150_000_000L;
@@ -76,10 +76,13 @@ public final class NativeIconRenderer {
                 var state=new FloatingState();
                 state.setCurrentAspects(job.aspects());
                 var pose=new PoseStack();
-                pose.translate(n/2f,n/2f,100f);
+                // Match the native PC StorageSlot profile transform: its
+                // 25px slot is centered horizontally, anchored at y+1,
+                // with a 2.5x matrix scale and 4.5x model scale.
+                pose.translate(n/2f,n/25f,0f);
                 var rotation=new Quaternionf().rotateX((float)Math.toRadians(13)).rotateY((float)Math.toRadians(35));
                 PokemonGuiUtilsKt.drawProfilePokemon(ResourceLocation.parse(job.species()),pose,rotation,
-                    PoseType.PROFILE,state,0f,36f,ProfileTransformType.PROFILE,false,false,
+                    PoseType.PROFILE,state,0f,4.5f*2.5f*n/25f,ProfileTransformType.PROFILE,false,false,
                     1f,1f,1f,1f,0f,0f,13);
             }
             buffers.endBatch();
@@ -87,6 +90,10 @@ public final class NativeIconRenderer {
             try(var image=new NativeImage(n,n,true)) {
                 image.downloadTexture(0,false);
                 image.flipY();
+                boolean visible=false;
+                for(int y=0;y<n&&!visible;y++)for(int x=0;x<n;x++)
+                    if((image.getPixelRGBA(x,y)>>>24)!=0){visible=true;break;}
+                if(!visible)throw new IOException("Native framebuffer returned a fully transparent image");
                 return image.asByteArray();
             } finally { target.unbindRead(); }
         } finally {
