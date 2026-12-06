@@ -118,10 +118,8 @@ swap("    const onChange = (id: string) => {","""    const onChange = (id: strin
                 selected:undefined})});
             return;
         }
-        if(nativePath)void navigate({search:s=>({...s,
-            ...(storageIndex===0?{nativeWorldLeft:undefined}:{nativeWorldRight:undefined}),
-            selected:undefined})});
         """)
+swap("                    storages: setStorage(search.storages, { saveId }),", "                    ...(storageIndex===0?{nativeWorldLeft:undefined}:{nativeWorldRight:undefined}),\\n                    storages: setStorage(search.storages, { saveId }),".replace('\\\\n','\\n'))
 swap("            ...saveInfos.map", r"""            ...worlds.map((path): UIGameData=>({id:'minecraft:'+path,imgSrc:snapshot?.grassBlockIconUrl??'',label:path.split(/[\\/]/).filter(Boolean).pop()??path})),
             ...saveInfos.map""")
 # Keep the original fork's Trading and other conditional branches exactly
@@ -173,7 +171,7 @@ p.write_text(s)
 # StorageMainItem and StorageItemPlaceholder behavior retained.
 p=root/'frontend/src/storage/panel/items/storage-panel-items.tsx'
 s=p.read_text()
-replace_once("import { StorageItemPlaceholder }", "import { CobblemonSharedCell, CobblemonSharedDropTarget, useSharedNativeSlots } from '../../../pokedex/cobblemon/cobblemon-shared-slots';\nimport { StorageItemPlaceholder }")
+replace_once("import { StorageItemPlaceholder }", "import { CobblemonSharedCell, CobblemonSharedDropTarget } from '../../../pokedex/cobblemon/cobblemon-shared-slots';\nimport { useSharedNativeSlots } from '../../../pokedex/cobblemon/use-shared-native-slots';\nimport { StorageItemPlaceholder }")
 replace_once("    const selectCtx = useSelectContext();","    const sharedNative=useSharedNativeSlots(saveId===null);\n    const selectCtx = useSelectContext();")
 replace_once("        if (!id)\n            return <StorageItemPlaceholder", """        const native=saveId===null?sharedNative.find(e=>e.sharedBoxId===String(boxId)&&e.sharedSlot===i):undefined;
         if(!id&&native)return <CobblemonSharedCell key={nodeId} entry={native}/>;
@@ -186,8 +184,16 @@ replace_once("    const emptyBox = pkmIds.every(id => !id);","    const emptyBox
 p.write_text(s)
 p=root/'frontend/src/storage/panel/footer/storage-panel-footer.tsx'
 s=p.read_text()
-replace_once("import { usePkmIndex }","import { useSharedNativeSlots } from '../../../pokedex/cobblemon/cobblemon-shared-slots';\nimport { usePkmIndex }")
+replace_once("import { usePkmIndex }","import { useSharedNativeSlots } from '../../../pokedex/cobblemon/use-shared-native-slots';\nimport { usePkmIndex }")
 replace_once("    const { saveId = null, boxId, box } = storage.data ?? {};","    const { saveId = null, boxId, box } = storage.data ?? {};\n    const shared=useSharedNativeSlots(saveId===null);")
 replace_once("pkmCount={pkmCountQuery.data ?? 0}","pkmCount={(pkmCountQuery.data ?? 0)+shared.filter(e=>e.sharedBoxId===String(boxId)).length}")
 replace_once("pkmTotalCount={pkmTotalCountQuery.data ?? 0}","pkmTotalCount={(pkmTotalCountQuery.data ?? 0)+shared.length}")
+p.write_text(s)
+
+# A native panel does not occupy the normal bank box selected by the
+# other panel. Preserve the ordinary fallback and duplicate-box rules.
+p=root/'frontend/src/storage/panel/hooks/use-current-storage-with-fallback.ts'
+s=p.read_text()
+replace_once('                otherStorage.getStorage(search.storages),','                (storageIndex===0?search.nativeWorldRight:search.nativeWorldLeft)?undefined:otherStorage.getStorage(search.storages),')
+replace_once('            const storage = otherStorage.getStorage(search.storages);','            if(storageIndex===0?search.nativeWorldRight:search.nativeWorldLeft)return;\n            const storage = otherStorage.getStorage(search.storages);')
 p.write_text(s)
