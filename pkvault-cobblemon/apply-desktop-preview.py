@@ -202,3 +202,16 @@ s=p.read_text()
 replace_once('                otherStorage.getStorage(search.storages),','                (storageIndex===0?search.nativeWorldRight:search.nativeWorldLeft)?undefined:otherStorage.getStorage(search.storages),')
 replace_once('            const storage = otherStorage.getStorage(search.storages);','            if(storageIndex===0?search.nativeWorldRight:search.nativeWorldLeft)return;\n            const storage = otherStorage.getStorage(search.storages);')
 p.write_text(s)
+
+# Native records use the same gesture/selection engine as every cartridge.
+# The adapter is called before ordinary PKHeX routing, with no fake PKM.
+p=root/'frontend/src/storage/move/move-select-impl-provider.tsx'
+s=p.read_text()
+replace_once("import { useCanMove }", "import { useNativeDragFilter, useNativeMoveAdapter, isNativeId } from '../../pokedex/cobblemon/native-move-adapter';\nimport { useCanMove }")
+replace_once("    const canMoveFn = useCanMove(container, ids);","    const canMoveFn = useCanMove(container, ids);\n    const nativeFilter=useNativeDragFilter(container,ids);")
+replace_once("    return params => canMoveFn(params?.attached ?? false);","    return params => ids.some(isNativeId)?nativeFilter(params?.attached??false):canMoveFn(params?.attached ?? false);")
+replace_once("    const onDrop = useOnDrop();","    const onDrop = useOnDrop();\n    const native=useNativeMoveAdapter();")
+replace_once("            getTargetAllPositions={getTargetAllPositions}","            getTargetAllPositions={(source,target)=>native.targetPositions(source,target)??getTargetAllPositions(source,target)}")
+replace_once("            dragStartComputeSlotStates={dragStartComputeSlotStates}","            dragStartComputeSlotStates={source=>native.validate(source,()=>dragStartComputeSlotStates(source))}")
+replace_once("            onDrop={onDrop}","            onDrop={async(source,target)=>{if(!await native.drop(source,target))await onDrop(source,target);}}")
+p.write_text(s)
