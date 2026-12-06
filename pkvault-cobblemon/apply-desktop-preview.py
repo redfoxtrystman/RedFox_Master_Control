@@ -86,3 +86,28 @@ edit('PKVault.Core/settings/routes/SettingsRoute.cs', '        var results = fil
                 var path = world!.GetValue<string>();
                 if (!results.Contains(path)) results.Add(path);
             }''')
+
+# Add native world entries to the existing Storage game selector, too.
+p=root/'frontend/src/storage/panel/game-list/storage-panel-game-list.tsx'
+s=p.read_text()
+def swap(old,new):
+    global s
+    if s.count(old)!=1: raise RuntimeError('Storage game selector anchor: '+old)
+    s=s.replace(old,new,1)
+swap("import { GameExpanded }", "import { useCobblemonWorlds } from '../../../pokedex/cobblemon/use-cobblemon-worlds';\nimport { useCobblemonDex } from '../../../pokedex/cobblemon/cobblemon-dex-state';\nimport { UIGameExpanded } from '../../../ui/storage/storage-panel/game-list/ui-game-expanded';\nimport { GameExpanded }")
+swap("    const staticData = useStaticData();","    const staticData = useStaticData();\n    const {worlds}=useCobblemonWorlds();\n    const {connect,snapshot}=useCobblemonDex();")
+swap("    const onChange = (id: string) => {","""    const onChange = (id: string) => {
+        if(id.startsWith('minecraft:')){
+            connect(id.slice('minecraft:'.length));
+            void navigate({search:s=>({...s,cobblemon:true,selected:undefined})});
+            return;
+        }""")
+swap("            ...saveInfos.map", r"""            ...worlds.map((path): UIGameData=>({id:'minecraft:'+path,imgSrc:snapshot?.grassBlockIconUrl??'',label:path.split(/[\\/]/).filter(Boolean).pop()??path})),
+            ...saveInfos.map""")
+swap("            : <GameExpanded\n                {...item}", """            : item.id.startsWith('minecraft:') ? <UIGameExpanded {...item} generation='Minecraft' path={item.id.slice('minecraft:'.length)} onSelect={()=>{onChange(item.id);reduce();}}/>
+            : <GameExpanded
+                {...item}""")
+swap("                : <GameExpanded\n                    key={item.id}", """                : item.id.startsWith('minecraft:') ? <UIGameExpanded key={item.id} {...item} generation='Minecraft' path={item.id.slice('minecraft:'.length)} selected={selected} onSelect={()=>{onChange(item.id);reduce();}}/>
+                : <GameExpanded
+                    key={item.id}""")
+p.write_text(s)
