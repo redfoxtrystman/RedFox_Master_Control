@@ -145,3 +145,35 @@ amend('PKVault.Core/dex/services/gen/DexTmtService.cs', lambda s: s.replace('IsO
 amend('PKVault.Core/shop/ShopService.cs',lambda s:once(s,'versionItems.ComboItems.Values','versionItems.ComboInventoryItems.Values'))
 amend('PKVault.Core/storage/services/ItemBankService.cs',lambda s:once(s,'?.ComboItems;','?.ComboInventoryItems.ToDictionary(x => (int)x.Key, x => x.Value);'))
 amend('PKVault.Core/storage/data-action/SaveDeletePkmAction.cs',lambda s:once(s,'            foreach (var pkm in attachedSavePkms.Values)','            foreach (var pkm in saveLoaders.Pkms.GetDtosByIdBase(dto.IdBase).Values)'))
+
+# Third pass: preserve both inventory interfaces. The generated SDK lost
+# GetInventoryItems because the two GET methods shared the exact same route.
+amend('PKVault.Core/storage/routes/StorageRoute.cs',lambda s:once(s,'[HttpGet("inventory")]\n    public async Task<ItemInventoryStateDTO> GetInventory()', '[HttpGet("inventory/state")]\n    public async Task<ItemInventoryStateDTO> GetInventory()'))
+amend('frontend/src/inventory/inventory-api.ts',lambda s:once(s,"'/api/storage/inventory'","'/api/storage/inventory/state'"))
+amend('frontend/src/pokedex/details/hooks/use-pokedex-details-select.ts',lambda s:once(s,'romHackProfile: null,','romHackProfile: undefined,'))
+amend('frontend/src/settings/trading/settings-trading-left.tsx',lambda s:once(s,'value ?? null,\n                    { shouldDirty: true }','value ?? undefined,\n                    { shouldDirty: true }'))
+def action_labels(s):
+    s=once(s,'    MoveItem: () => {','    MoveCustomItem: () => {')
+    s=once(s,'        [ DataActionType.MOVE_ITEM ]: ActionLabelMap.MoveItem,\n        [ DataActionType.CREATE_ITEM_PAGE ]','        [ DataActionType.CREATE_ITEM_PAGE ]')
+    s=once(s,'        [ DataActionType.MOVE_ITEM ]: ActionLabelMap.MoveItem,','        [ DataActionType.MOVE_ITEM ]: typeof parameters[ 0 ] === "number" ? ActionLabelMap.MoveItem : ActionLabelMap.MoveCustomItem,')
+    return once(s,'[ DataActionType.MOVE_ITEM_PAGE ]: ActionLabelMap.MoveItem','[ DataActionType.MOVE_ITEM_PAGE ]: ActionLabelMap.MoveCustomItem')
+amend('frontend/src/storage/actions/action-label.tsx',action_labels)
+def action_description(s):
+    marker='            [ DataActionType.MOVE_ITEM ]: () => {'
+    start=s.index(marker); end=s.index('            [ DataActionType.CREATE_ITEM_PAGE ]:',start)
+    custom=s[start:end]
+    body=custom[len(marker):custom.rindex('            },')]
+    s=s[:start]+s[end:]
+    old='            [ DataActionType.MOVE_ITEM ]: () =>\n                t('
+    s=once(s,old,'            [ DataActionType.MOVE_ITEM ]: () => {\n                if (typeof parameters[ 0 ] !== "number") {'+body+'                }\n                return t(')
+    return once(s,"                    targetPkm: typeof parameters[ 5 ] === 'string' ? parameters[ 5 ] : '',\n                }),","                    targetPkm: typeof parameters[ 5 ] === 'string' ? parameters[ 5 ] : '',\n                });\n            },")
+amend('frontend/src/storage/actions/hooks/use-action-description.ts',action_description)
+amend('frontend/src/storage/move/__tests__/utils/setup-test-data-server.ts',lambda s:s.replace('        canGigantamax: false,','        canGigantamax: false,\n        romHackReadOnly: false,'))
+amend('frontend/src/storage/move/hooks/use-droppable-validation.ts',lambda s:once(s,'        const sourceContainer = containerFns.getContainerValue(source.containerId);\n        const tradeItems','        const tradeItems'))
+def move_guard(s):
+    # Trading is not an inventory destination. Reject it before the inventory
+    # switch, and guard the box-bearing destination rather than inventing an ID.
+    old="                        if (sourceContainer.type === 'bank')\n                            throw new Error();"
+    new="                        if (sourceContainer.type === 'bank' || sourceContainer.type === 'trade' || target.targetContainer.type === 'trade')\n                            throw new Error('Invalid inventory destination');"
+    return once(s,old,new)
+amend('frontend/src/storage/move/move-select-impl-provider.tsx',move_guard)
