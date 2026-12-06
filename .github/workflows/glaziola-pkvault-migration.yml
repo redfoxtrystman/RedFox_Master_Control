@@ -646,3 +646,20 @@ jobs:
           gradle-version: '8.14.3'
       - name: Compile against the real NeoForge and Cobblemon APIs
         run: gradle -p pkvault-cobblemon/bridge/neoforge compileJava --stacktrace
+
+  desktop-cobblemon-preview-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout upstream 2.5.3 for isolated integration compatibility
+        run: git clone --depth 1 --branch v2.5.3 https://github.com/Chnapy/PKVault.git preview-src
+      - name: Integrate actual desktop route and read-only dex
+        run: python3 pkvault-cobblemon/apply-desktop-preview.py preview-src
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compile preview backend
+        run: dotnet build preview-src/PKVault.Core/PKVault.Core.csproj -c Release
+      - name: Validate preview frontend
+        run: docker build preview-src --target frontend-check -t glaziola-cobblemon-preview-check

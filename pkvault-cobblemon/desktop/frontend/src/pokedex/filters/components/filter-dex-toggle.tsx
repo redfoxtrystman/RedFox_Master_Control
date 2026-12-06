@@ -11,7 +11,7 @@ export type DexMode = 'standard' | 'cobblemon';
 export const FilterDexToggle: React.FC<{
   value: DexMode;
   onChange: (value: DexMode) => void;
-  grassBlockIconUrl: string;
+  grassBlockIconUrl?: string;
 }> = ({ value, onChange, grassBlockIconUrl }) => (
   <InputWrapper label='Toggle'>
     <UISegmentedControl<DexMode>
@@ -23,7 +23,7 @@ export const FilterDexToggle: React.FC<{
       onChange={onChange}
       data={[
         { value: 'standard', label: <span title='Standard Pokédex' aria-label='Standard Pokédex'><UIPokedexIcons.Caught size='xs' fz='1rem' /></span> },
-        { value: 'cobblemon', label: <img src={grassBlockIconUrl} alt='Cobblemon Pokédex' title='Cobblemon Pokédex' style={{ width: '1rem', height: '1rem', objectFit: 'contain', imageRendering: 'pixelated' }} /> },
+        { value: 'cobblemon', label: grassBlockIconUrl ? <img src={grassBlockIconUrl} alt='Cobblemon Pokédex' title='Cobblemon Pokédex' style={{ width: '1rem', height: '1rem', objectFit: 'contain', imageRendering: 'pixelated' }} /> : <span>Cobblemon</span> },
       ]}
     />
   </InputWrapper>

@@ -1,0 +1,65 @@
+import React from 'react';
+import { Alert, Badge, Card, Group, Stack, Text, Title } from '@mantine/core';
+import { useCobblemonDex } from './cobblemon-dex-context';
+import { CobblemonDexIcon } from './cobblemon-dex-icon';
+import { Route } from '../../../routes/pokedex';
+import { UIPokedexMain } from '../../../ui/pokedex/main/ui-pokedex-main';
+import { UIPokedexMainSection } from '../../../ui/pokedex/main/section/ui-pokedex-main-section';
+import { UIPokedexItemRaw } from '../../../ui/pokedex/pokedex-item/ui-pokedex-item-raw';
+
+export const CobblemonDexList: React.FC = () => {
+    const { snapshot, error, search, generation } = useCobblemonDex();
+    const [selected, setSelected] = React.useState<string>();
+    const showForms = Route.useSearch({ select: s => s.showForms ?? false });
+    const showGenders = Route.useSearch({ select: s => s.showGenders ?? false });
+    const groups = (snapshot?.groups ?? []).filter(g => generation === 'all' || generation === g.key);
+    const query = search.trim().toLowerCase();
+    return <Stack h='100%' style={{ flexGrow: 1, overflow: 'hidden' }}>
+        <UIPokedexMain mah='100%'>
+            {error && <Alert color='red'>{error}</Alert>}
+            {!snapshot && !error && <Text p='md'>Link an open Cobblemon world to view its registry and PC collection.</Text>}
+            {snapshot && <Alert color='blue' mb='sm'>Read-only registry preview. PC ownership is live; seen and caught history, native renders and transfers are not enabled yet.</Alert>}
+            {groups.map((group, index) => {
+                const entries = group.species.filter(s => !query || s.name.toLowerCase().includes(query) || s.id.includes(query) || String(s.nationalPokedexNumber ?? '').startsWith(query));
+                if (!entries.length) return null;
+                return <React.Fragment key={group.key}>
+                    <Card.Section withBorder inheritPadding>
+                        <Group justify='space-between' py='sm'>
+                            <Title order={5}>{group.origin === 'addon' ? 'Modded Pokémon — ' : ''}{group.generation ? 'Generation '+group.generation : 'Unassigned generation'}</Title>
+                            <Badge variant='default'>{entries.length} species</Badge>
+                        </Group>
+                    </Card.Section>
+                    <Card.Section withBorder inheritPadding>
+                        <UIPokedexMainSection isFirstSection={index === 0} minSpecies={0} maxSpecies={0}>
+                            {entries.flatMap(s => {
+                                const details = snapshot?.species.find(v => v.id === s.id);
+                                const forms = showForms ? details?.forms ?? [] : [];
+                                const base = forms.length ? forms : [undefined];
+                                return base.flatMap((form, formIndex) => {
+                                    const genders = showGenders ? form?.genders ?? details?.forms[0]?.genders ?? [] : [];
+                                    return (genders.length ? genders : [undefined]).map(gender => {
+                                        const key = s.id+':'+formIndex+':'+(gender ?? '');
+                                        const owned = snapshot?.counts.get(s.id) ?? 0;
+                                        // Variant icons must match their exact native key. Never show a
+                                        // different form/gender's render as a substitute.
+                                        const icon = snapshot?.icons.get(form || gender ? key : s.id);
+                                        return <UIPokedexItemRaw key={key} id={'cobblemon-'+key}
+                                            species={s.nationalPokedexNumber} label={s.name}
+                                            form={[form?.name, gender].filter(Boolean).join(' ') || undefined}
+                                            selected={selected === key} onClick={() => setSelected(key)}>
+                                            <Stack gap={0} align='center'>
+                                                <CobblemonDexIcon icon={icon} revealed={owned > 0} />
+                                                <Text size='xs' maw='100%' truncate>{s.name}</Text>
+                                                <Text size='xs' c='dimmed'>PC: {owned}</Text>
+                                            </Stack>
+                                        </UIPokedexItemRaw>;
+                                    });
+                                });
+                            })}
+                        </UIPokedexMainSection>
+                    </Card.Section>
+                </React.Fragment>;
+            })}
+        </UIPokedexMain>
+    </Stack>;
+};
