@@ -235,7 +235,7 @@ def normalize_unown_backward(s):
                 // already encode the requested vanilla shiny letter.
                 pk2.DV16 = convertedDV;
                 if (!ShinyUtil.GetIsShinyGB(pk2.DV16) || pk2.Form != desiredForm)
-                    Gen2ExtendedUnownShinyBridge.ApplySilverShiny(pk2, desiredForm);
+                    Gen2ExtendedUnownShinyBridge.ApplyVanillaGen2Shiny(pk2, desiredForm);
                 if (!ShinyUtil.GetIsShinyGB(pk2.DV16) || pk2.Form != desiredForm)
                     throw new InvalidOperationException("Vanilla shiny Unown conversion failed.");
             }
@@ -254,3 +254,88 @@ def preserve_final_unown_dv(s):
         if (protectedUnownDV.HasValue && result is PK2 repairedUnown)
             repairedUnown.DV16 = protectedUnownDV.Value;''')
 amend('PKVault.Core/storage/services/PkmConvertService/PkmConvertService.cs',preserve_final_unown_dv)
+
+# Alpha53i deliberately changed ApplySilverShiny to ALWAYS emit the exact
+# mGBA extension table, even for I/V. Never use that function as the fallback
+# for vanilla conversions. Add a separate stock DV selector.
+def add_vanilla_gen2_selector(s):
+    anchor='    public static void ApplySilverShiny(PK2 pk2, byte form)'
+    return once(s,anchor,'''    public static void ApplyVanillaGen2Shiny(PK2 pk2, byte form)
+    {
+        if (pk2.Species != (ushort)Species.Unown || !CanVanillaGen2RepresentForm(form))
+            throw new InvalidOperationException("Cannot encode that form as vanilla Gen-II shiny Unown.");
+        var preferred = pk2.DV16;
+        ushort? best = null;
+        int bestDistance = int.MaxValue;
+        // Exactly eight vanilla shiny DV signatures. Preserve the closest
+        // four native DVs, without considering the custom Silver signatures.
+        foreach (var attack in new[] { 2, 3, 6, 7, 10, 11, 14, 15 })
+        {
+            ushort candidate = (ushort)((attack << 12) | 0xAAA);
+            pk2.DV16 = candidate;
+            if (!ShinyUtil.GetIsShinyGB(candidate) || pk2.Form != form)
+                continue;
+            int distance = 0;
+            for (int shift = 0; shift < 16; shift += 4)
+                distance += Math.Abs(((preferred >> shift) & 15) - ((candidate >> shift) & 15));
+            if (distance < bestDistance)
+            {
+                best = candidate;
+                bestDistance = distance;
+            }
+        }
+        if (best is null)
+        {
+            pk2.DV16 = preferred;
+            throw new InvalidOperationException("No vanilla Gen-II shiny signature for the requested form.");
+        }
+        pk2.DV16 = best.Value;
+    }
+
+'''+anchor)
+amend('PKVault.Core/storage/services/PkmConvertService/Gen2ExtendedUnownShinyBridge.cs',add_vanilla_gen2_selector)
+
+# Explicit Silver destination retains the exact extension encoding for every
+# letter, while generic conversion and Gold/Crystal use vanilla I/V.
+amend('PKVault.Core/storage/services/PkmConvertService/PK3Converter.cs',lambda s:once(s,
+    '            if (Gen2ExtendedUnownShinyBridge.CanVanillaGen2RepresentForm(desiredForm))',
+    '            if (targetVersion != GameVersion.SI && Gen2ExtendedUnownShinyBridge.CanVanillaGen2RepresentForm(desiredForm))'))
+# Same-format synchronization must make the same distinction.
+def normalize_sync_destination(s):
+    return once(s,'            Gen2ExtendedUnownShinyBridge.ApplySilverShiny(resultPk2ForTarget, desiredForm);','''            if (targetVersion != GameVersion.SI && Gen2ExtendedUnownShinyBridge.CanVanillaGen2RepresentForm(desiredForm))
+                Gen2ExtendedUnownShinyBridge.ApplyVanillaGen2Shiny(resultPk2ForTarget, desiredForm);
+            else
+                Gen2ExtendedUnownShinyBridge.ApplySilverShiny(resultPk2ForTarget, desiredForm);''')
+amend('PKVault.Core/storage/services/PkmConvertService/PkmSharePropertiesService.cs',normalize_sync_destination)
+
+test_path='PKVault.Core.Tests/storage/Gen2VanillaUnownConversionTests.cs'
+(root/test_path).write_text('''using PKHeX.Core;
+using PKVault.Core;
+
+public class Gen2VanillaUnownConversionTests
+{
+    [Theory]
+    [InlineData(8)]
+    [InlineData(21)]
+    public void EveryPreferredSignatureCanResolveToNativeShiny(byte form)
+    {
+        var pk2 = new PK2 { Species = (ushort)Species.Unown };
+        for (int raw = 0; raw <= ushort.MaxValue; raw += 97)
+        {
+            pk2.DV16 = (ushort)raw;
+            Gen2ExtendedUnownShinyBridge.ApplyVanillaGen2Shiny(pk2, form);
+            Assert.True(ShinyUtil.GetIsShinyGB(pk2.DV16));
+            Assert.Equal(form, pk2.Form);
+        }
+    }
+
+    [Fact]
+    public void NativeSignatureIsPreserved()
+    {
+        var pk2 = new PK2 { Species = (ushort)Species.Unown, DV16 = 0xBAAA };
+        Gen2ExtendedUnownShinyBridge.ApplyVanillaGen2Shiny(pk2, 8);
+        Assert.Equal((ushort)0xBAAA, pk2.DV16);
+    }
+}
+''')
+subprocess.run(['git','-C',str(root),'add','--',test_path],check=True)
