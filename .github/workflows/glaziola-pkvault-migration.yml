@@ -582,3 +582,17 @@ jobs:
           # The divergent inventory-performance branch and newer PKHeX API
           # still require a reviewed port before a release build is allowed.
           echo "Migration candidate only; release gate intentionally closed."
+
+  standalone-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install -g typescript@5.9.3
+      - run: bash pkvault-cobblemon/test-standalone.sh
