@@ -128,6 +128,7 @@ internal static class CobblemonWorldReader
             ["worldNotice"]=selected.Length>1?"Multiple PC owners found; launch the world with the bridge to identify your player.":filePath==null?"PC file not created yet. Party data is still available; PC slots refresh when the game creates them.":null,
             ["speciesRegistry"]=cache?["speciesRegistry"]?.DeepClone() ?? new JsonArray(),
             ["icons"]=cache?["icons"]?.DeepClone() ?? new JsonArray(),
+            ["iconFiles"]=cache?["iconFiles"]?.DeepClone() ?? new JsonObject(),
             ["grassBlockIconUrl"]=cache?["grassBlockIconUrl"]?.DeepClone(),
             ["vault"]=new JsonArray(),
             ["transfersEnabled"]=false, ["transferProblem"]="Offline native PC inspection; writes not yet supported." };

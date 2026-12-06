@@ -45,6 +45,9 @@ function parseSnapshot(raw: string): Snapshot {
         if (typeof icon?.id === 'string' && url && Number.isSafeInteger(icon.pixels) && icon.pixels >= 16 && icon.pixels <= 512)
             icons.set(icon.id, { url, pixels: icon.pixels });
     }
+    const iconFiles=new Map<string,string>();
+    if(data.iconFiles&&typeof data.iconFiles==='object')for(const [key,file] of Object.entries(data.iconFiles))
+        if(typeof file==='string'&&/^[a-f0-9]{64}$/.test(file))iconFiles.set(key,file);
     const vault: VaultEntry[] = [];
     if (Array.isArray(data.vault)) for (const item of data.vault) {
         if (typeof item.id !== 'string' || uuids.has(item.id) || !Number.isSafeInteger(item.sourceBox) || !Number.isSafeInteger(item.sourceSlot))
@@ -59,7 +62,7 @@ function parseSnapshot(raw: string): Snapshot {
             form:typeof item.form==='string'?item.form:undefined,gender:typeof item.gender==='string'?item.gender:undefined,
             shiny:item.shiny===true,level:Number.isSafeInteger(item.level)?item.level:undefined,iconKey:typeof item.iconKey==='string'?item.iconKey:undefined});
     }
-    return { pendingNativeEdit:data.pendingNativeEdit===true,worldNotice:typeof data.worldNotice==="string"?data.worldNotice:undefined,pcAvailable:data.pcAvailable!==false,partyAvailable:data.partyAvailable!==false, nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    return { pendingNativeEdit:data.pendingNativeEdit===true,worldNotice:typeof data.worldNotice==="string"?data.worldNotice:undefined,pcAvailable:data.pcAvailable!==false,partyAvailable:data.partyAvailable!==false, nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, iconFiles, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {

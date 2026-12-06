@@ -7,7 +7,7 @@ import type { MoveContainerValue } from '../../storage/move/move-container-fns';
 import { nativeId } from './native-move-adapter';
 import { CobblemonDexIcon } from './cobblemon-dex-icon';
 import { useCobblemonDex, type PcEntry } from './cobblemon-dex-state';
-type DisplayEntry=Pick<PcEntry,'id'|'speciesId'|'level'|'iconKey'|'shiny'>;
+type DisplayEntry=Pick<PcEntry,'id'|'speciesId'|'level'|'iconKey'|'shiny'> & {storedIcon?:{url:string;pixels:number};storedIconFile?:string;worldPath?:string};
 export const CobblemonStorageItem:React.FC<{entry:DisplayEntry;container:MoveContainerValue;slot:number;selected?:boolean;onClick:()=>void}>=({entry,container,slot,selected,onClick})=>{
     const {snapshot}=useCobblemonDex();
     const {storageIndex}=useCurrentStorage();
@@ -17,7 +17,7 @@ export const CobblemonStorageItem:React.FC<{entry:DisplayEntry;container:MoveCon
             slot={slot} globalOrder={storageIndex*1000+slot} name={name.toUpperCase()} level={entry.level??0}
             selected={selected} onClick={onClick} selectFromPreviousSelected={()=>{}}
             icons={<UIStorageItemIcons level={entry.level} isShiny={entry.shiny}/>}>
-            <CobblemonDexIcon icon={snapshot?.icons.get(entry.iconKey??'owned:'+entry.id)??snapshot?.icons.get(entry.speciesId)} revealed/>
+            <CobblemonDexIcon icon={entry.storedIcon??snapshot?.icons.get(entry.iconKey??'owned:'+entry.id)} file={entry.storedIconFile??snapshot?.iconFiles.get(entry.iconKey??'owned:'+entry.id)} world={entry.worldPath} revealed/>
         </UIStorageItem>
     </div>;
 };

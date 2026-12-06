@@ -7,7 +7,7 @@ export type NativeBankEntry = Omit<PcEntry,'box'|'slot'> & {sourceBox:number;sou
 export type NativeSelection = { origin:'pc'|'bank'; id:string };
 export type VaultEntry = { id: string; sourceBox: number; sourceSlot: number };
 export type TransferRequest = { transaction: string; direction: 'DEPOSIT' | 'WITHDRAW'; pokemon: string; box: number; slot: number };
-export type Snapshot = { pendingNativeEdit: boolean; worldNotice?: string; pcAvailable: boolean; partyAvailable: boolean; nativeBank: NativeBankEntry[]; offlineBankEnabled:boolean; bankProblem?:string; playerId: string; worldSession?: string; worldLive: boolean; vault: VaultEntry[]; boxes: {index: number; name: string}[]; transfersEnabled: boolean; transferProblem?: string; entries: PcEntry[]; groups: DexGroup[]; species: RegistrySpecies[]; counts: ReadonlyMap<string, number>; grassBlockIconUrl?: string; icons: ReadonlyMap<string, { url: string; pixels: number }> };
+export type Snapshot = { pendingNativeEdit: boolean; worldNotice?: string; pcAvailable: boolean; partyAvailable: boolean; nativeBank: NativeBankEntry[]; offlineBankEnabled:boolean; bankProblem?:string; playerId: string; worldSession?: string; worldLive: boolean; vault: VaultEntry[]; boxes: {index: number; name: string}[]; transfersEnabled: boolean; transferProblem?: string; entries: PcEntry[]; groups: DexGroup[]; species: RegistrySpecies[]; counts: ReadonlyMap<string, number>; grassBlockIconUrl?: string; iconFiles: ReadonlyMap<string,string>; icons: ReadonlyMap<string, { url: string; pixels: number }> };
 export type State = {
     snapshot?: Snapshot;
     error?: string;

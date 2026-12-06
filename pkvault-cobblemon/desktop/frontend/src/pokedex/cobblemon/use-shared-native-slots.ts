@@ -1,7 +1,7 @@
 import React from 'react';
 import { customInstance, type ResponseBack } from '../../data/mutator/custom-instance';
 import { useSettingsGet } from '../../data/sdk/settings/settings.gen';
-export type SharedEntry={id:string;speciesId:string;sharedBoxId:string;sharedSlot:number;worldPath:string;playerId:string;pending?:boolean;level?:number;shiny?:boolean;iconKey?:string};
+export type SharedEntry={id:string;speciesId:string;sharedBoxId:string;sharedSlot:number;worldPath:string;playerId:string;pending?:boolean;level?:number;shiny?:boolean;iconKey?:string;storedIcon?:{url:string;pixels:number};storedIconFile?:string};
 export const useSharedNativeSlots=(enabled:boolean)=>{
     const desktop=useSettingsGet().data?.data.isDesktop===true;
     const [entries,setEntries]=React.useState<SharedEntry[]>([]);

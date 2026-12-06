@@ -8,6 +8,7 @@ namespace PKVault.Core;
 
 public record CobblemonSnapshotRequest(int Port, string Token);
 public record CobblemonWorldRequest(string WorldPath);
+public record CobblemonIconRequest(string WorldPath,string FileKey);
 public record CobblemonBankRequest(string WorldPath, Guid Player, Guid Pokemon, string Direction, int Box, int Slot, string? SharedBoxId=null, int? SharedSlot=null);
 public record CobblemonLiveMoveRequest(string WorldPath, Guid Session, Guid Player, Guid Pokemon, int SourceBox, int SourceSlot, int TargetBox, int TargetSlot);
 public record CobblemonOfflineMoveRequest(string WorldPath, Guid Player, Guid Pokemon, int SourceBox, int SourceSlot, int TargetBox, int TargetSlot);
@@ -102,6 +103,29 @@ public sealed class CobblemonSnapshotController(ISettingsService settingsService
             }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
         }
         return worlds;
+    }
+
+    [HttpPost("icon")]
+    public async Task<string> Icon(CobblemonIconRequest request)
+    {
+        if(!DesktopEnabled||!Path.IsPathFullyQualified(request.WorldPath)||request.FileKey.Length!=64||request.FileKey.Any(c=>!(c is >= '0' and <= '9' or >= 'a' and <= 'f')))
+            throw new ArgumentException("Invalid native icon reference.");
+        var world=Path.TrimEndingDirectorySeparator(Path.GetFullPath(request.WorldPath));
+        if(string.Equals(Path.GetFileName(world),"level.dat",StringComparison.OrdinalIgnoreCase))world=Path.GetDirectoryName(world)!;
+        if(!File.Exists(Path.Combine(world,"level.dat")))throw new ArgumentException("Select a Minecraft world.");
+        var root=Path.Combine(world,"pkvault","icons");
+        if(!Directory.Exists(root))return "";
+        for(var dir=new DirectoryInfo(root);dir!=null&&dir.FullName!=world;dir=dir.Parent)
+            if((dir.Attributes&FileAttributes.ReparsePoint)!=0)return "";
+        var path=Path.Combine(root,request.FileKey+".png");
+        if(!File.Exists(path)||(File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)return "";
+        using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete);
+        if(stream.Length<24||stream.Length>250000)return "";
+        byte[] png=new byte[(int)stream.Length];await stream.ReadExactlyAsync(png);
+        if(!png.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10})||
+            System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16,4))!=96||
+            System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20,4))!=96)return "";
+        return "data:image/png;base64,"+Convert.ToBase64String(png);
     }
 
     [HttpPost("world")]

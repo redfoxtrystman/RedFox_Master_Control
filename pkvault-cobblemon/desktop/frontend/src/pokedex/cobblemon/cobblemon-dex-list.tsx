@@ -62,13 +62,15 @@ export const CobblemonDexList: React.FC = () => {
                                         // Variant icons must match their exact native key. Never show a
                                         // different form/gender's render as a substitute.
                                         const ownedIcon = matching.find(v => v.iconKey && (status !== 'shiny' || v.shiny))?.iconKey;
-                                        const icon = (ownedIcon ? snapshot?.icons.get(ownedIcon) : undefined) ?? snapshot?.icons.get(form || gender ? key : s.id);
+                                        const displayKey=(form || gender ? key : s.id)+(status==='shiny'&&form?':shiny':'');
+                                        const icon = (ownedIcon ? snapshot?.icons.get(ownedIcon) : undefined) ?? snapshot?.icons.get(displayKey);
+                                        const file=(ownedIcon?snapshot?.iconFiles.get(ownedIcon):undefined)??snapshot?.iconFiles.get(displayKey);
                                         return <UIPokedexItemRaw key={key} id={'cobblemon-'+key}
                                             species={s.nationalPokedexNumber} label={s.name}
                                             form={[form?.name, gender].filter(Boolean).join(' ') || undefined}
                                             selected={selected === key} onClick={() => setSelected(key)}>
                                             <Stack gap={0} align='center'>
-                                                <CobblemonDexIcon icon={icon} revealed={reveal} />
+                                                <CobblemonDexIcon icon={icon} file={file} revealed={reveal} />
                                                 <Text size='xs' maw='100%' truncate>{s.name}</Text>
                                                 <Text size='xs' c='dimmed'>{knowledge === 'OWNED' ? 'Caught' : knowledge === 'SEEN' ? 'Seen' : 'Unregistered'} · PC: {owned}</Text>
                                             </Stack>

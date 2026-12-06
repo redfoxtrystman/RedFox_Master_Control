@@ -242,6 +242,7 @@ internal static class CobblemonOfflineBank
                     var entry=source.DeepClone().AsObject();entry.Remove("native");entry.Remove("index");
                     var iconKey=entry["iconKey"]?.GetValue<string>()??"owned:"+id;
                     if(snapshot["icons"] is JsonArray icons&&icons.FirstOrDefault(n=>n?["id"]?.GetValue<string>()==iconKey) is JsonObject icon)entry["storedIcon"]=icon.DeepClone();
+                    if(snapshot["iconFiles"] is JsonObject iconFiles&&iconFiles[iconKey] is JsonValue file)entry["storedIconFile"]=file.DeepClone();
                     entry["sourceBox"]=box;entry["sourceSlot"]=slot;entry["format"]=format;entry["payload"]=Convert.ToBase64String(payload);
                     if(sharedBoxId!=null)
                     {

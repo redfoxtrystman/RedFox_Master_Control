@@ -44,7 +44,7 @@ export const CobblemonStorageView: React.FC<{path:string}> = ({path}) => {
             isEnabled isShiny={selectedHere.shiny}
             types={selectedSpecies?.types?.map(t=><Text key={t} size='sm'>{t}</Text>)}
             markings={null} ball={null}>
-            <CobblemonDexIcon icon={snapshot?.icons.get(selectedHere.iconKey??'owned:'+selectedHere.id)??snapshot?.icons.get(selectedHere.speciesId)} revealed/>
+            <CobblemonDexIcon icon={snapshot?.icons.get(selectedHere.iconKey??'owned:'+selectedHere.id)} file={snapshot?.iconFiles.get(selectedHere.iconKey??'owned:'+selectedHere.id)} revealed/>
         </UIDetailsMain>}>
     <UIStoragePanel
         gameTabs={<StoragePanelGameList />}
