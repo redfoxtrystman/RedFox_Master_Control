@@ -32,7 +32,16 @@ public final class NativeIconExchange {
     }
     public synchronized Job poll() {
         if (session==null || pending.isEmpty() || encodedChars>=MAX_ENCODED_CHARS) return null;
-        var it=pending.entrySet().iterator(); var job=it.next().getValue(); it.remove();
+        // Render the grass tab and the user's Pokémon first, even if the dex
+        // queued hundreds of entries before a later capture of a new Pokémon.
+        var job=pending.get(GRASS);
+        if(job==null)job=pending.values().stream().filter(j->j.key().startsWith("owned:")).findFirst().orElse(null);
+        if(job==null) {
+            // Reserve two MB for later party/PC icons.
+            if(encodedChars>=MAX_ENCODED_CHARS-2_000_000)return null;
+            job=pending.values().iterator().next();
+        }
+        pending.remove(job.key());
         attempted.add(job.key()); return job;
     }
     public synchronized boolean complete(Job job, byte[] png) {

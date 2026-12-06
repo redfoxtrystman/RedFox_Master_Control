@@ -23,6 +23,10 @@ public final class NativeIconExchangeTest {
         check(e.snapshot(a).size()==1); check(e.snapshot(b).isEmpty());
         e.start(b); check(!e.complete(grass,png)); check(e.snapshot(a).isEmpty());
         check(e.poll().key().equals(NativeIconExchange.GRASS));
+        e.request(b,"mod:foo","mod:foo",Set.of());
+        e.request(b,"owned:eevee","cobblemon:eevee",Set.of());
+        check(e.poll().key().equals("owned:eevee"));
+        check(e.poll().key().equals("mod:foo"));
         e.stop(); check(e.poll()==null); check(e.snapshot(b).isEmpty());
         System.out.println("NativeIconExchange: "+tests+" assertions passed");
     }

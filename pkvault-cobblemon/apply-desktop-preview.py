@@ -215,3 +215,11 @@ replace_once("            getTargetAllPositions={getTargetAllPositions}","      
 replace_once("            dragStartComputeSlotStates={dragStartComputeSlotStates}","            dragStartComputeSlotStates={source=>native.validate(source,()=>dragStartComputeSlotStates(source))}")
 replace_once("            onDrop={onDrop}","            onDrop={async(source,target)=>{if(!await native.drop(source,target))await onDrop(source,target);}}")
 p.write_text(s)
+
+# The same details component supports namespaced species that have no official
+# Pokédex number. Do not link them to unrelated PKHeX dex records.
+edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx','    species: number;','    species?: number;\n    showDexLink?: boolean;')
+edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx','    species, speciesName, level,','    species, showDexLink = true, speciesName, level,')
+edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx',"<Text component='b' size='lg'>#{getSpeciesNO(species)}</Text>","{species !== undefined && <Text component='b' size='lg'>#{getSpeciesNO(species)}</Text>}")
+edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx','                <UIButton\n                    component={StorageRoute.Link}','                {showDexLink && species !== undefined && <UIButton\n                    component={StorageRoute.Link}')
+edit('frontend/src/ui/storage/storage-details/ui-details-main.tsx',"                    {t('details.dex')}\n                </UIButton>","                    {t('details.dex')}\n                </UIButton>}")

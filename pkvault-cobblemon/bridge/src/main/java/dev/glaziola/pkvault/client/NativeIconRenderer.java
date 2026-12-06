@@ -28,9 +28,9 @@ public final class NativeIconRenderer {
     private static boolean failed;
     private NativeIconRenderer() {}
     public static void frame() {
-        // Deliberately opt-in until the framebuffer path is visually tested with
-        // the target modpack and its shader/renderer mods.
-        if(!Boolean.getBoolean("pkvault.nativeIcons") || failed || !RenderSystem.isOnRenderThread()) return;
+        // Native icons are a core desktop requirement. Allow the user to
+        // explicitly disable capture for incompatible renderer/shader mods.
+        if(!Boolean.parseBoolean(System.getProperty("pkvault.nativeIcons","true")) || failed || !RenderSystem.isOnRenderThread()) return;
         Minecraft mc=Minecraft.getInstance();
         if(mc.level==null || mc.screen!=null || !mc.hasSingleplayerServer()) return;
         long now=System.nanoTime();

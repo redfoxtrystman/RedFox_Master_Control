@@ -1,7 +1,7 @@
 import React from 'react';
 import { Alert, Button, EmptyState, Group, Stack, Tabs, Text } from '@mantine/core';
 import { PackageOpenIcon } from 'lucide-react';
-import { BoxType } from '../../data/sdk/model';
+import { BoxType, Gender } from '../../data/sdk/model';
 import { StoragePanelGameList } from '../../storage/panel/game-list/storage-panel-game-list';
 import { UIStoragePanelBoxList } from '../../ui/storage/storage-panel/box-list/ui-storage-panel-box-list';
 import { UIStoragePanel } from '../../ui/storage/storage-panel/ui-storage-panel';
@@ -11,7 +11,8 @@ import { nativeContainer } from './native-move-adapter';
 import { getBoxColumns } from '../../ui/storage/storage-panel/get-box-columns';
 import { UIStoragePanelWrapperDetails } from '../../ui/storage/storage-panel/ui-storage-panel-wrapper-details';
 import { useCurrentStorage } from '../../storage/panel/storage-panel-context';
-import { UIDetailsLevel } from '../../ui/storage/storage-details/ui-details-level';
+import { UIDetailsMain } from '../../ui/storage/storage-details/ui-details-main';
+import { useMoveContext } from '../../ui/interaction/move/context/use-move-context';
 import { useCobblemonDex } from './cobblemon-dex-state';
 import { CobblemonDexIcon } from './cobblemon-dex-icon';
 
@@ -27,13 +28,24 @@ export const CobblemonStorageView: React.FC<{path:string}> = ({path}) => {
     const slots=current?.index===-1?6:30;
     const cols=getBoxColumns(slots);
     const selectedHere=selected?.box===current?.index?selected:undefined;
+    const dragging=useMoveContext().useMoveStore(({state})=>state.status==='dragging');
+    const selectedSpecies=snapshot?.species.find(s=>s.id===selectedHere?.speciesId);
+    const selectedName=selectedSpecies?.name??selectedHere?.speciesId.split(':').pop()??'';
     return <UIStoragePanelWrapperDetails opened={!!selectedHere} position={storageIndex?'left-start':'right-start'}
+        seeThrough={dragging}
         setOpened={opened=>{if(!opened)setSelection(undefined);}}
-        details={selectedHere&&<Stack gap='xs' w={280} maw='100%'>
-            <Group justify='space-between'><Text size='xl'>{snapshot?.species.find(s=>s.id===selectedHere.speciesId)?.name??selectedHere.speciesId}</Text><UIDetailsLevel level={selectedHere.level??0} showBar/></Group>
+        details={selectedHere&&<UIDetailsMain
+            species={selectedSpecies?.nationalPokedexNumber}
+            showDexLink={false}
+            speciesName={selectedName}
+            nickname={selectedName}
+            level={selectedHere.level??0}
+            gender={selectedHere.gender?.toUpperCase()==='MALE'?Gender.Male:selectedHere.gender?.toUpperCase()==='FEMALE'?Gender.Female:Gender.Genderless}
+            isEnabled isShiny={selectedHere.shiny}
+            types={selectedSpecies?.types?.map(t=><Text key={t} size='sm'>{t}</Text>)}
+            markings={null} ball={null}>
             <CobblemonDexIcon icon={snapshot?.icons.get(selectedHere.iconKey??'owned:'+selectedHere.id)??snapshot?.icons.get(selectedHere.speciesId)} revealed/>
-            <Text size='sm'>{selectedHere.form??'Standard'} · {selectedHere.gender??'Unknown'}</Text>
-        </Stack>}>
+        </UIDetailsMain>}>
     <UIStoragePanel
         gameTabs={<StoragePanelGameList />}
         header={<UIStoragePanelBoxList
