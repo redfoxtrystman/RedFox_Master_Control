@@ -151,10 +151,24 @@ public final class MinecraftPcBridge {
             JsonArray forms = new JsonArray();
             var allForms = new java.util.ArrayList<>(species.getForms());
             if (!allForms.contains(species.getStandardForm())) allForms.add(0, species.getStandardForm());
-            if(species.getImplemented()) ICONS.request(worldSession,species.getResourceIdentifier().toString(),species.getResourceIdentifier().toString(),java.util.Set.copyOf(species.getStandardForm().getAspects()));
+            if(species.getImplemented()) {
+                var id=species.getResourceIdentifier().toString();
+                ICONS.request(worldSession,id,id,java.util.Set.copyOf(species.getStandardForm().getAspects()));
+            }
             int formIndex=0;
             for (var form : allForms) {
-                if(species.getImplemented()) ICONS.request(worldSession,species.getResourceIdentifier()+":"+formIndex+":",species.getResourceIdentifier().toString(),java.util.Set.copyOf(form.getAspects()));
+                if(species.getImplemented()){
+                    String id=species.getResourceIdentifier().toString(),key=id+":"+formIndex+":";
+                    var aspects=new java.util.HashSet<String>(form.getAspects());
+                    ICONS.request(worldSession,key,id,aspects);
+                    var shiny=new java.util.HashSet<>(aspects);shiny.add("shiny");
+                    ICONS.request(worldSession,key+":shiny",id,shiny);
+                    for(var gender:form.getPossibleGenders()){
+                        var variant=new java.util.HashSet<>(aspects);variant.add(gender.name().toLowerCase(java.util.Locale.ROOT));
+                        ICONS.request(worldSession,key+gender.name(),id,variant);
+                        variant.add("shiny");ICONS.request(worldSession,key+gender.name()+":shiny",id,variant);
+                    }
+                }
                 formIndex++;
                 JsonObject f = new JsonObject();
                 f.addProperty("name", form.getName());
@@ -245,6 +259,9 @@ public final class MinecraftPcBridge {
                 }
             }
             snapshot.add("icons",icons);
+            JsonObject iconFiles=new JsonObject();
+            for(var icon:ICONS.fileSnapshot(worldSession))iconFiles.addProperty(icon.key(),icon.file());
+            snapshot.add("iconFiles",iconFiles);
             String data=snapshot.toString();
             if(worldSnapshot!=null) {
                 Files.createDirectories(worldSnapshot.getParent());

@@ -11,6 +11,11 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import dev.glaziola.pkvault.bridge.NativeIconExchange;
+import dev.glaziola.pkvault.bridge.NativeIconCache;
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
+import net.minecraft.world.level.storage.LevelResource;
+import java.nio.file.Path;
+import java.util.*;
 import dev.glaziola.pkvault.minecraft.MinecraftPcBridge;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -24,29 +29,76 @@ import org.slf4j.LoggerFactory;
 
 /** Experimental native client capture, never a replacement sprite or headless renderer. */
 public final class NativeIconRenderer {
-    private static long nextFrame;
-    private static boolean failed;
-    private NativeIconRenderer() {}
-    public static void frame() {
-        // Native icons are a core desktop requirement. Allow the user to
-        // explicitly disable capture for incompatible renderer/shader mods.
-        if(!Boolean.parseBoolean(System.getProperty("pkvault.nativeIcons","true")) || failed || !RenderSystem.isOnRenderThread()) return;
-        Minecraft mc=Minecraft.getInstance();
-        if(mc.level==null || !mc.hasSingleplayerServer()) return;
-        long now=System.nanoTime();
-        if(now<nextFrame) return;
-        nextFrame=now+150_000_000L;
-        var job=MinecraftPcBridge.ICONS.poll();
-        if(job==null) return;
-        try {
-            var png=render(mc,job);
-            MinecraftPcBridge.ICONS.complete(job,png);
-        } catch(Exception | LinkageError e) {
-            // Stop this experimental renderer after a failure rather than
-            // repeatedly modifying the render state on every frame.
-            failed=true;
-            LoggerFactory.getLogger("PKVault").warn("Native icon capture disabled after failure: {}",job.key(),e);
+    private static long nextFrame,nextScan;
+    private static boolean failed,enteredWorld;
+    private static final NativeIconExchange STARTUP=new NativeIconExchange();
+    private static final UUID STARTUP_SESSION=UUID.randomUUID();
+    private static Path previousWorld;
+    private static Object previousResources;
+    private static String fingerprint;
+    private NativeIconRenderer(){}
+    private static void prepare(Minecraft mc,long now)throws IOException{
+        Path world=mc.getSingleplayerServer()==null?null:mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT);
+        var resources=mc.getResourceManager();
+        boolean changed=!Objects.equals(world,previousWorld)||resources!=previousResources;
+        if(!changed&&now<nextScan)return;
+        nextScan=now+30_000_000_000L;
+        previousWorld=world;previousResources=resources;
+        if(world!=null)enteredWorld=true;
+        var packs=resources.listPacks().map(p->p.packId()).toList();
+        var data=world==null?List.<String>of():new ArrayList<String>(mc.getSingleplayerServer().getPackRepository().getSelectedIds());
+        var root=mc.gameDirectory.toPath().resolve("pkvault/icon-cache");
+        fingerprint=NativeIconCache.fingerprint(mc.gameDirectory.toPath(),world,packs,data);
+        if(world==null){
+            if(!STARTUP.active())STARTUP.start(STARTUP_SESSION);
+            STARTUP.configure(root,null,fingerprint);
+            // Cobblemon may not have synchronized its registry at the title
+            // screen. Never use a previous world's registry as base data.
+            if(!enteredWorld)for(var species:PokemonSpecies.getSpecies()){
+                if(!species.getImplemented())continue;
+                queueSpecies(STARTUP,STARTUP_SESSION,species);
+            }
+        }else{
+            MinecraftPcBridge.ICONS.configure(root,world.resolve("pkvault/icons"),fingerprint);
         }
+    }
+    public static void queueSpecies(NativeIconExchange exchange,UUID session,com.cobblemon.mod.common.pokemon.Species species){
+        String id=species.getResourceIdentifier().toString();
+        var forms=new ArrayList<>(species.getForms());
+        if(!forms.contains(species.getStandardForm()))forms.add(0,species.getStandardForm());
+        exchange.request(session,id,id,Set.copyOf(species.getStandardForm().getAspects()));
+        for(int i=0;i<forms.size();i++){
+            var form=forms.get(i);var aspects=new HashSet<String>(form.getAspects());
+            String key=id+":"+i+":";
+            exchange.request(session,key,id,aspects);
+            var shiny=new HashSet<>(aspects);shiny.add("shiny");
+            exchange.request(session,key+":shiny",id,shiny);
+            for(var gender:form.getPossibleGenders()){
+                var variant=new HashSet<>(aspects);variant.add(gender.name().toLowerCase(Locale.ROOT));
+                exchange.request(session,key+gender.name(),id,variant);
+                variant.add("shiny");exchange.request(session,key+gender.name()+":shiny",id,variant);
+            }
+        }
+    }
+    public static void frame(){
+        if(!Boolean.parseBoolean(System.getProperty("pkvault.nativeIcons","true"))||failed||!RenderSystem.isOnRenderThread())return;
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.level!=null&&!mc.hasSingleplayerServer())return;
+        long now=System.nanoTime();
+        if(now<nextFrame)return;
+        nextFrame=now+40_000_000L;
+        try{prepare(mc,now);}catch(IOException|RuntimeException e){
+            nextScan=now+30_000_000_000L;
+            LoggerFactory.getLogger("PKVault").warn("Unable to prepare native icon cache",e);return;
+        }
+        var exchange=mc.getSingleplayerServer()==null?STARTUP:MinecraftPcBridge.ICONS;
+        var job=exchange.poll();
+        if(job==null)return;
+        try{exchange.complete(job,render(mc,job));}
+        catch(Exception e){
+            // A single unsupported model must not stop every other icon.
+            LoggerFactory.getLogger("PKVault").warn("Native icon failed for {}",job.key(),e);
+        }catch(LinkageError e){failed=true;LoggerFactory.getLogger("PKVault").warn("Native icon renderer unavailable",e);}
     }
     private static byte[] render(Minecraft mc,NativeIconExchange.Job job) throws IOException {
         int n=NativeIconExchange.PIXELS;
