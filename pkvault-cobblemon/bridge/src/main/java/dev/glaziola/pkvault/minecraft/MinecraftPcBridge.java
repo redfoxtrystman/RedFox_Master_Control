@@ -215,7 +215,7 @@ public final class MinecraftPcBridge {
             snapshot.add("boxes",boxes);
             JsonArray partySlots=new JsonArray();var party=Cobblemon.INSTANCE.getStorage().getParty(player);
             for(int i=0;i<6;i++){var mon=party.get(i);if(mon!=null)partySlots.add(exportSlot(player,mon,i));}
-            snapshot.add("party",partySlots);snapshot.addProperty("pcAvailable",true);
+            snapshot.add("party",partySlots);snapshot.addProperty("pcAvailable",true);snapshot.addProperty("partyAvailable",true);
             snapshot.addProperty("transfersEnabled",custody!=null);
             snapshot.addProperty("transferProblem",transferProblem);
             JsonArray vault=new JsonArray();

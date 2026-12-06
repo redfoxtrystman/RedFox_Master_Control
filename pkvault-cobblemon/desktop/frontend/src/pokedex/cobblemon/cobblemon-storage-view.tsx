@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Button, EmptyState, Group, Stack, Tabs, Text } from '@mantine/core';
+import { Alert, Button, EmptyState, Group, Tabs, Text } from '@mantine/core';
 import { PackageOpenIcon } from 'lucide-react';
 import { BoxType, Gender } from '../../data/sdk/model';
 import { StoragePanelGameList } from '../../storage/panel/game-list/storage-panel-game-list';
@@ -56,8 +56,7 @@ export const CobblemonStorageView: React.FC<{path:string}> = ({path}) => {
             renderExpanded={(data,{reduce})=>data.map(({item,selected})=><Button key={item.id} variant={selected?'filled':'default'} onClick={()=>{setBox(item.id);reduce();}}>{item.label}</Button>)}
             advancedActionSort={<Text size='sm'>Native sorting is not implemented yet.</Text>}
             advancedDexSync={<Text size='sm'>Cobblemon Pokédex refreshes from the world.</Text>}/>}
-        footer={<Stack gap={2}><UIStoragePanelFooter boxSize={current?.index===-1?6:30} pkmCount={entries.length} pkmTotalCount={snapshot?.entries.length??0}/>
-            <Text size='xs' truncate title={worldPath}>{snapshot?.worldLive?'Live world':'Saved PC'} · {worldPath}</Text></Stack>}>
+        footer={<UIStoragePanelFooter boxSize={current?.index===-1?6:30} pkmCount={entries.length} pkmTotalCount={snapshot?.entries.length??0}/>} >
         {snapshot?.worldNotice && current?.index!==-1 && <Text size='xs' c='dimmed' ta='center' mb='xs'>{snapshot.worldNotice}</Text>}
         {worldPath===path && error && <Alert color='red'>{error}</Alert>}
         {moveError && <Alert color='red'>{moveError}</Alert>}
@@ -74,7 +73,7 @@ export const CobblemonStorageView: React.FC<{path:string}> = ({path}) => {
                 })}
                 {entries.length===0&&<EmptyState size='sm' icon={<PackageOpenIcon/>} title='Box is empty' style={{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',pointerEvents:'none'}}/>}
             </Group>
-            {snapshot.nativeBank.length>0&&<Alert color='yellow'>There are {snapshot.nativeBank.length} Pokémon in the previous native custody store. Existing payloads are retained; shared-bank migration is not enabled yet.</Alert>}
+            
         </>}
     </UIStoragePanel></UIStoragePanelWrapperDetails>;
 };

@@ -31,12 +31,13 @@ internal static class CobblemonOfflineBank
         try{await CobblemonOfflineMove.WriteDurable(tmp,bytes);File.Move(tmp,path,true);}
         finally{if(File.Exists(tmp))File.Delete(tmp);}
     }
-    private static string PcPath(string world,Guid player)
+    private static string StorePath(string world,Guid player,int box)
     {
-        string id=player.ToString("D");string pc=Path.Combine(world,"pokemon","pcstore");
-        string[] candidates=[Path.Combine(pc,id+".dat"),Path.Combine(pc,id[..2],id+".dat"),Path.Combine(pc,id+".json"),Path.Combine(pc,id[..2],id+".json")];
+        string id=player.ToString("D");
+        var roots=(box==-1?new[]{"playerpartystore","partystore"}:new[]{"pcstore"}).Select(n=>Path.Combine(world,"pokemon",n));
+        var candidates=roots.SelectMany(pc=>new[]{Path.Combine(pc,id+".dat"),Path.Combine(pc,id[..2],id+".dat"),Path.Combine(pc,id+".json"),Path.Combine(pc,id[..2],id+".json")});
         var files=candidates.Where(File.Exists).ToArray();
-        if(files.Length!=1)throw new InvalidOperationException("Cannot identify one native PC file.");
+        if(files.Length!=1)throw new InvalidOperationException("Cannot identify one native party or PC file.");
         if((File.GetAttributes(files[0])&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Linked PC files are not supported.");
         for(var dir=new FileInfo(files[0]).Directory;dir!=null&&dir.FullName!=world;dir=dir.Parent)
             if((dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Linked PC directories are not supported.");
@@ -71,6 +72,7 @@ internal static class CobblemonOfflineBank
         var journal=Path.Combine(folder,"pending.json");if(!File.Exists(journal))return;
         var raw=await ReadBank(journal);
         var j=JsonNode.Parse(raw)!.AsObject();
+        if(j["storePath"] is JsonValue recorded&&!string.Equals(recorded.GetValue<string>(),pc,OperatingSystem.IsWindows()?StringComparison.OrdinalIgnoreCase:StringComparison.Ordinal))throw new InvalidOperationException("Interrupted transaction belongs to another native store. Keep its journal and recover that store first.");
         var bank=Path.Combine(folder,"vault.json");var pcHash=Digest(await CobblemonOfflineMove.ReadBounded(pc));
         var bankHash=Digest(await ReadBank(bank));
         var beforePc=j["pcBefore"]!.GetValue<string>();var afterPc=j["pcAfter"]!.GetValue<string>();
@@ -135,7 +137,7 @@ internal static class CobblemonOfflineBank
     {
         if(!Guid.TryParse(snapshot["playerId"]?.GetValue<string>(),out var player))return;
         var folder=BankFolder(storage,world,player);var bank=Path.Combine(folder,"vault.json");
-        snapshot["offlineBankEnabled"]=snapshot["worldLive"]?.GetValue<bool>()!=true && snapshot["pcAvailable"]?.GetValue<bool>()!=false;
+        snapshot["offlineBankEnabled"]=snapshot["worldLive"]?.GetValue<bool>()!=true && (snapshot["pcAvailable"]?.GetValue<bool>()!=false || snapshot["partyAvailable"]?.GetValue<bool>()==true);
         if(File.Exists(Path.Combine(folder,"pending.json")))
         {
             snapshot["offlineBankEnabled"]=false;
@@ -149,11 +151,13 @@ internal static class CobblemonOfflineBank
         {
             var item=node!.DeepClone().AsObject();item.Remove("payload");visible.Add(item);
         }
+        foreach(var item in await SharedSlots(storage))
+            if(item?["playerId"]?.GetValue<string>()==player.ToString("D")&&item["pending"]?.GetValue<bool>()!=true&&!visible.Any(n=>n!["id"]!.GetValue<string>()==item["id"]!.GetValue<string>()))visible.Add(item.DeepClone());
         snapshot["nativeBank"]=visible;
         // If the original world contains a deposited UUID, do not permit
         // another custody change until that conflict is resolved.
         var ids=visible.Select(n=>n!["id"]!.GetValue<string>()).ToHashSet();
-        if(snapshot["boxes"] is JsonArray boxes&&boxes.SelectMany(b=>b!["slots"]!.AsArray()).Any(s=>ids.Contains(s!["id"]!.GetValue<string>())))
+        if(snapshot["boxes"] is JsonArray boxes&&boxes.SelectMany(b=>b!["slots"]!.AsArray()).Concat(snapshot["party"] as JsonArray??new JsonArray()).Any(s=>ids.Contains(s!["id"]!.GetValue<string>())))
         {
             snapshot["offlineBankEnabled"]=false;snapshot["bankProblem"]="A native bank UUID also exists in the PC. Resolve the conflict before moving Pokémon.";
         }
@@ -161,8 +165,9 @@ internal static class CobblemonOfflineBank
     public static async Task Transfer(string path,string storage,Guid player,Guid pokemon,string direction,int box,int slot,string? sharedBoxId=null,int? sharedSlot=null)
     {
         if(!Path.IsPathFullyQualified(path)||player==Guid.Empty||pokemon==Guid.Empty||direction is not ("DEPOSIT" or "WITHDRAW" or "RECOVER")||
-            box<0||slot is <0 or >=30)throw new ArgumentException("Invalid native bank transfer.");
-        string world=Path.GetFullPath(path);
+            box< -1||slot<0||slot>=(box==-1?6:30))throw new ArgumentException("Invalid native bank transfer.");
+        string world=Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if(string.Equals(Path.GetFileName(world),"level.dat",StringComparison.OrdinalIgnoreCase))world=Path.GetDirectoryName(world)!;
         if(!File.Exists(Path.Combine(world,"level.dat"))||!File.Exists(Path.Combine(world,"session.lock")))throw new InvalidOperationException("Select a Minecraft world.");
         await CobblemonOfflineMove.Gate.WaitAsync();
         try
@@ -171,7 +176,21 @@ internal static class CobblemonOfflineBank
             try{worldLock.Lock(0,1);}catch(IOException){throw new InvalidOperationException("Close Minecraft before transferring between the PC and native bank.");}
             try
             {
-                var pc=PcPath(world,player);var folder=BankFolder(storage,world,player);Directory.CreateDirectory(folder);
+                var pc=StorePath(world,player,box);var folder=BankFolder(storage,world,player);
+                // A shared bank record belongs to the player, not the source
+                // world. Use its original custody file in the destination
+                // transaction, never copy the Pokémon into a second bank.
+                if(direction=="WITHDRAW")
+                {
+                    var matches=(await SharedSlots(storage,true)).Where(n=>n!["id"]!.GetValue<string>()==pokemon.ToString("D")).ToArray();
+                    if(matches.Length>0)
+                    {
+                        if(matches.Length!=1||matches[0]!["playerId"]?.GetValue<string>()!=player.ToString("D")||matches[0]!["pending"]?.GetValue<bool>()==true)
+                            throw new InvalidOperationException("Native custody is ambiguous, pending, or belongs to another player.");
+                        folder=BankFolder(storage,matches[0]!["worldPath"]!.GetValue<string>(),player);
+                    }
+                }
+                Directory.CreateDirectory(folder);
                 if((File.GetAttributes(folder)&FileAttributes.ReparsePoint)!=0)throw new InvalidOperationException("Linked native bank directory is not supported.");
                 // A second desktop process must not alter this bank concurrently.
                 using var bankLock=new FileStream(Path.Combine(folder,"bank.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
@@ -181,16 +200,26 @@ internal static class CobblemonOfflineBank
                 var id=pokemon.ToString("D");var stored=vault.SingleOrDefault(n=>n!["id"]!.GetValue<string>()==id);
                 var snapshot=await CobblemonWorldReader.Read(world,true);
                 if(snapshot["playerId"]?.GetValue<string>()!=player.ToString("D"))throw new InvalidOperationException("The selected PC belongs to a different player.");
-                var slots=snapshot["boxes"]!.AsArray().SelectMany(b=>b!["slots"]!.AsArray().Select(s=>(box:b!["index"]!.GetValue<int>(),slot:s!))).ToArray();
+                var slots=snapshot["boxes"]!.AsArray().SelectMany(b=>b!["slots"]!.AsArray().Select(s=>(box:b!["index"]!.GetValue<int>(),slot:s!))).Concat((snapshot["party"] as JsonArray??new JsonArray()).Select(s=>(box:-1,slot:s!))).ToArray();
                 if(vault.Any(n=>slots.Any(s=>s.slot["id"]!.GetValue<string>()==n!["id"]!.GetValue<string>())))throw new InvalidOperationException("Native bank UUID conflict.");
                 byte[] beforePc=await CobblemonOfflineMove.ReadBounded(pc),afterPc;
                 var format=Path.GetExtension(pc)==".dat"?"nbt":"json";
                 int nativeCount=CountPokemonUuid(CobblemonWorldReader.ReadNative(beforePc,Path.GetExtension(pc)),pokemon);
                 if(nativeCount!=(direction=="DEPOSIT"?1:0))throw new InvalidOperationException("Pokémon UUID conflict in the PC or its backup store.");
-                await EnsureNoPartyDuplicate(world,player,pokemon);
+                if(box>=0)await EnsureNoPartyDuplicate(world,player,pokemon);
+                else
+                {
+                    try {
+                        var other=StorePath(world,player,0);
+                        if(CountPokemonUuid(CobblemonWorldReader.ReadNative(await CobblemonOfflineMove.ReadBounded(other),Path.GetExtension(other)),pokemon)>0)
+                            throw new InvalidDataException("Pokémon UUID already exists in the PC.");
+                    } catch(InvalidOperationException) when(snapshot["pcAvailable"]?.GetValue<bool>()==false) { }
+                    if(slots.Count(s=>s.slot["id"]!.GetValue<string>()==id)!=(direction=="DEPOSIT"?1:0))
+                        throw new InvalidOperationException("Native party UUID conflict.");
+                }
                 if(direction=="DEPOSIT")
                 {
-                    if(stored!=null)throw new InvalidOperationException("That Pokémon is already in the bank.");
+                    if(stored!=null||(await SharedSlots(storage,true)).Any(n=>n!["id"]!.GetValue<string>()==id))throw new InvalidOperationException("That Pokémon is already in the bank.");
                     if(sharedBoxId!=null)
                     {
                         if(!sharedSlot.HasValue||sharedSlot.Value<0||sharedSlot.Value>=300)throw new ArgumentException("Invalid shared bank slot.");
@@ -202,12 +231,14 @@ internal static class CobblemonOfflineBank
                     if(format=="nbt"){var result=CobblemonOfflineMove.ExtractNbt(beforePc,pokemon,box,slot);afterPc=result.Pc;payload=result.Payload;}
                     else
                     {
-                        var root=JsonNode.Parse(beforePc)!.AsObject();var b=root["Box"+box]!.AsObject();
+                        var root=JsonNode.Parse(beforePc)!.AsObject();var b=box==-1?root:root["Box"+box]!.AsObject();
                         var mon=b["Slot"+slot]!.AsObject();
                         if(!CobblemonOfflineMove.Matches(mon["UUID"],pokemon))throw new InvalidOperationException("Source UUID changed.");
                         payload=Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(mon));b.Remove("Slot"+slot);afterPc=Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(root));
                     }
                     var entry=source.DeepClone().AsObject();entry.Remove("native");entry.Remove("index");
+                    var iconKey=entry["iconKey"]?.GetValue<string>()??"owned:"+id;
+                    if(snapshot["icons"] is JsonArray icons&&icons.FirstOrDefault(n=>n?["id"]?.GetValue<string>()==iconKey) is JsonObject icon)entry["storedIcon"]=icon.DeepClone();
                     entry["sourceBox"]=box;entry["sourceSlot"]=slot;entry["format"]=format;entry["payload"]=Convert.ToBase64String(payload);
                     if(sharedBoxId!=null)
                     {
@@ -219,12 +250,22 @@ internal static class CobblemonOfflineBank
                 else
                 {
                     if(stored==null||stored["format"]?.GetValue<string>()!=format)throw new InvalidOperationException("No compatible native Pokémon in this bank.");
+                    if(folder!=BankFolder(storage,world,player))
+                    {
+                        var species=stored["speciesId"]!.GetValue<string>();
+                        var registry=snapshot["speciesRegistry"] as JsonArray;
+                        var targetSpecies=registry?.FirstOrDefault(n=>n?["id"]?.GetValue<string>()==species&&n["implemented"]?.GetValue<bool>()==true);
+                        if(targetSpecies==null)throw new InvalidOperationException("Open the destination world with the bridge and install the Pokémon's species add-on before withdrawing.");
+                        var form=stored["form"]?.GetValue<string>();
+                        if(!string.IsNullOrWhiteSpace(form)&&form!="normal"&&form!="standard"&&!(targetSpecies["forms"] as JsonArray??new JsonArray()).Any(f=>string.Equals(f?["name"]?.GetValue<string>(),form,StringComparison.OrdinalIgnoreCase)))
+                            throw new InvalidOperationException("The destination world does not support this Pokémon's form.");
+                    }
                     if(slots.Any(s=>s.slot["id"]!.GetValue<string>()==id))throw new InvalidOperationException("Pokémon already exists in the PC.");
                     var payload=Convert.FromBase64String(stored["payload"]!.GetValue<string>());
                     if(format=="nbt")afterPc=CobblemonOfflineMove.InsertNbt(beforePc,payload,pokemon,box,slot);
                     else
                     {
-                        var root=JsonNode.Parse(beforePc)!.AsObject();var b=root["Box"+box]!.AsObject();
+                        var root=JsonNode.Parse(beforePc)!.AsObject();var b=box==-1?root:root["Box"+box]!.AsObject();
                         if(b.ContainsKey("Slot"+slot))throw new InvalidOperationException("Target slot occupied.");
                         var mon=JsonNode.Parse(payload)!.AsObject();if(!CobblemonOfflineMove.Matches(mon["UUID"],pokemon))throw new InvalidDataException("Stored UUID changed.");
                         b["Slot"+slot]=mon;afterPc=Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(root));
@@ -238,7 +279,7 @@ internal static class CobblemonOfflineBank
                 string backup=pc+".pkvault-bank-"+Guid.NewGuid().ToString("N")+".bak";
                 await CobblemonOfflineMove.WriteDurable(backup,beforePc);
                 await CobblemonOfflineMove.WriteDurable(Path.Combine(folder,"vault-before-"+Guid.NewGuid().ToString("N")+".bak"),beforeBank);
-                var journal=new JsonObject{["pcBefore"]=Digest(beforePc),["pcAfter"]=Digest(afterPc),["bankBefore"]=Digest(beforeBank),["bankAfter"]=Digest(afterBank),["nextBank"]=Convert.ToBase64String(afterBank),["backup"]=backup};
+                var journal=new JsonObject{["storePath"]=pc,["pcBefore"]=Digest(beforePc),["pcAfter"]=Digest(afterPc),["bankBefore"]=Digest(beforeBank),["bankAfter"]=Digest(afterBank),["nextBank"]=Convert.ToBase64String(afterBank),["backup"]=backup};
                 await Replace(Path.Combine(folder,"pending.json"),Encoding.UTF8.GetBytes(CobblemonWorldReader.Serialize(journal)));
                 await Replace(pc,afterPc);
                 // Keep Cobblemon's automatic fallback consistent with the new PC.

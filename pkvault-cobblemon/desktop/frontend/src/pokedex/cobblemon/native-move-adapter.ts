@@ -53,9 +53,9 @@ export function useNativeMoveAdapter(){
                 const b=nativeBox(to);
                 return (b===-1||snap.pcAvailable)&& (snap.worldLive?!!snap.worldSession:entry.box>=0&&b>=0&&snap.pcAvailable);
             }
-            return to.type==='main-item'&&entry.box>=0&&snap.offlineBankEnabled;
+            return to.type==='main-item'&&snap.offlineBankEnabled&&(entry.box===-1?snap.partyAvailable:snap.pcAvailable);
         }
-        return from.type==='main-item'&&isNativeContainer(to)&&nativeBox(to)>=0&&snap.offlineBankEnabled&&snap.nativeBank.some(e=>e.id===uuid);
+        return from.type==='main-item'&&isNativeContainer(to)&&(nativeBox(to)===-1?snap.partyAvailable:snap.pcAvailable)&&snap.offlineBankEnabled&&snap.nativeBank.some(e=>e.id===uuid);
     };
     const validate=(source:MoveSource<MoveParams>,standard:()=>DraggingSlotsStates):DraggingSlotsStates=>{
         if(![...source.ids].some(isNativeId)){
@@ -69,7 +69,7 @@ export function useNativeMoveAdapter(){
         const result:DraggingSlotsStates={rootItems:{},items:{}};
         for(const target of slots()){
             const hash=containerFns.getContainerHash(target.container);
-            (result.items[hash]??={})[target.slot]={canDrop:canDrop(source,target),helpText:canDrop(source,target)?undefined:'Incompatible or occupied slot'};
+            (result.items[hash]??={})[target.slot]={canDrop:canDrop(source,target),helpText:canDrop(source,target)?undefined:target.occupied?'Slot occupied':current.current?.snapshot?.worldLive?'Close Minecraft for bank transfers, or select a valid live slot.':'Native store unavailable or incompatible Pokémon format.'};
         }
         return result;
     };

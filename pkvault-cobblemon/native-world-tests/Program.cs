@@ -59,6 +59,11 @@ try
     Check(levelPath["party"]!.AsArray().Count==1,"level.dat resolves to world root");
     Directory.Delete(legacyCache,true);
     Check(partyOnly["boxes"]!.AsArray().Count==0&&partyOnly["party"]!.AsArray()[0]!["index"]!.GetValue<int>()==2&&partyOnly["playerId"]!.GetValue<string>()==player.ToString(),"party visible without PC data");
+    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"DEPOSIT",-1,2,"42",7);
+    var emptyParty=await CobblemonWorldReader.Read(world);await CobblemonOfflineBank.Attach(emptyParty,world,storage);
+    Check(emptyParty["party"]!.AsArray().Count==0&&emptyParty["nativeBank"]!.AsArray().Count==1,"party deposit without PC file");
+    await CobblemonOfflineBank.Transfer(world,storage,player,pokemon,"WITHDRAW",-1,2);
+    Check((await CobblemonWorldReader.Read(world))["party"]!.AsArray().Count==1,"party-only withdrawal preserves record");
     File.Delete(initialParty);
     var pc=Path.Combine(pcRoot,player+".dat");File.WriteAllBytes(pc,compressed);
     var snapshot=await CobblemonWorldReader.Read(world);

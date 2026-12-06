@@ -33,7 +33,7 @@ function parseSnapshot(raw: string): Snapshot {
             entries.push({ id: slot.id, speciesId: slot.speciesId, box: box.index, slot: slot.index,
                 form: typeof slot.form === 'string' ? slot.form : undefined, gender: typeof slot.gender === 'string' ? slot.gender : undefined,
                 shiny: typeof slot.shiny === 'boolean' ? slot.shiny : undefined, level: Number.isSafeInteger(slot.level) ? slot.level : undefined,
-                iconKey: typeof slot.iconKey === 'string' ? slot.iconKey : undefined, aspects:Array.isArray(slot.aspects)?slot.aspects.filter((a:unknown)=>typeof a==='string'):undefined });
+                iconKey: typeof slot.iconKey === 'string' ? slot.iconKey : 'owned:'+slot.id, aspects:Array.isArray(slot.aspects)?slot.aspects.filter((a:unknown)=>typeof a==='string'):undefined });
             if (known.has(slot.speciesId)) counts.set(slot.speciesId, (counts.get(slot.speciesId) ?? 0) + 1);
         }
     }
@@ -57,7 +57,7 @@ function parseSnapshot(raw: string): Snapshot {
             form:typeof item.form==='string'?item.form:undefined,gender:typeof item.gender==='string'?item.gender:undefined,
             shiny:item.shiny===true,level:Number.isSafeInteger(item.level)?item.level:undefined,iconKey:typeof item.iconKey==='string'?item.iconKey:undefined});
     }
-    return { worldNotice:typeof data.worldNotice==="string"?data.worldNotice:undefined,pcAvailable:data.pcAvailable!==false, nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
+    return { worldNotice:typeof data.worldNotice==="string"?data.worldNotice:undefined,pcAvailable:data.pcAvailable!==false,partyAvailable:data.partyAvailable!==false, nativeBank,offlineBankEnabled:data.offlineBankEnabled===true,bankProblem:typeof data.bankProblem==='string'?data.bankProblem:undefined,playerId:typeof data.playerId==='string'?data.playerId:'', worldSession:typeof data.worldSession==='string'?data.worldSession:undefined, worldLive:data.worldLive === true, vault, boxes, transfersEnabled:data.transfersEnabled === true, transferProblem:typeof data.transferProblem === 'string' ? data.transferProblem : undefined, entries, groups: groupCobblemonDex(species), species, counts, icons, grassBlockIconUrl: pngUrl(data.grassBlockIconUrl) };
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
@@ -123,7 +123,7 @@ export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ childr
             {worldPath:link.worldPath,session:snapshot.worldSession,player:snapshot.playerId,pokemon:pokemon.id,sourceBox:pokemon.box,sourceSlot:pokemon.slot,targetBox:box,targetSlot:slot});
     };
     const bankTransfer=async(direction:'DEPOSIT'|'WITHDRAW'|'RECOVER',id:string,box:number,slot:number,sharedBoxId?:string,sharedSlot?:number)=>{
-        if(!link||!snapshot||snapshot.worldLive||box<0)return;
+        if(!link||!snapshot||snapshot.worldLive||box< -1)return;
         await mutateNative('/api/cobblemon/bank',{worldPath:link.worldPath,player:snapshot.playerId,pokemon:id,direction,box,slot,sharedBoxId,sharedSlot});
     };
     const transfer = async (_request: TransferRequest): Promise<string> => { throw new Error('World-folder writes are not yet enabled.'); };

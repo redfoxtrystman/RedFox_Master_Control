@@ -164,8 +164,8 @@ internal static class CobblemonOfflineMove
     internal static (byte[] Pc,byte[] Payload) ExtractNbt(byte[] data,Guid uuid,int box,int slot)
     {
         var bytes=Decompress(data);var scanner=new Scanner(bytes);var root=scanner.Compound(scanner.Root());
-        var b=root.SingleOrDefault(t=>t.Name=="Box"+box&&t.Type==10)??throw new InvalidDataException("Missing PC box.");
-        var mon=scanner.Compound(b.Payload).SingleOrDefault(t=>t.Name=="Slot"+slot&&t.Type==10)??throw new InvalidOperationException("Empty source slot.");
+        var b=box==-1?null:root.SingleOrDefault(t=>t.Name=="Box"+box&&t.Type==10)??throw new InvalidDataException("Missing PC box.");
+        var mon=(b==null?root:scanner.Compound(b.Payload)).SingleOrDefault(t=>t.Name=="Slot"+slot&&t.Type==10)??throw new InvalidOperationException("Empty source slot.");
         var id=scanner.Compound(mon.Payload).SingleOrDefault(t=>t.Name=="UUID")??throw new InvalidDataException("Missing UUID.");
         if(!TagUuid(bytes,id,uuid))throw new InvalidOperationException("Source Pokémon changed.");
         using var result=new MemoryStream();result.Write(bytes,0,mon.Start);result.Write(bytes,mon.End,bytes.Length-mon.End);
@@ -176,14 +176,15 @@ internal static class CobblemonOfflineMove
         var monScanner=new Scanner(payload);var mon=monScanner.Compound(0);
         if(monScanner.Pos!=payload.Length||!mon.Any(t=>t.Name=="UUID"&&TagUuid(payload,t,uuid)))throw new InvalidDataException("Invalid stored Pokémon payload.");
         var bytes=Decompress(data);var scanner=new Scanner(bytes);var root=scanner.Compound(scanner.Root());
-        var b=root.SingleOrDefault(t=>t.Name=="Box"+box&&t.Type==10)??throw new InvalidDataException("Missing PC box.");
-        if(scanner.Compound(b.Payload).Any(t=>t.Name=="Slot"+slot))throw new InvalidOperationException("Target slot is occupied.");
+        var b=box==-1?null:root.SingleOrDefault(t=>t.Name=="Box"+box&&t.Type==10)??throw new InvalidDataException("Missing PC box.");
+        if((b==null?root:scanner.Compound(b.Payload)).Any(t=>t.Name=="Slot"+slot))throw new InvalidOperationException("Target slot is occupied.");
         // Check every native PC box for an existing UUID before restoring.
+        if(box==-1&&root.Where(t=>t.Type==10&&t.Name.StartsWith("Slot",StringComparison.Ordinal)).Any(t=>scanner.Compound(t.Payload).Any(v=>v.Name=="UUID"&&TagUuid(bytes,v,uuid))))throw new InvalidOperationException("Pokémon UUID already exists in the party.");
         foreach(var record in root.Where(t=>t.Type==10&&t.Name.StartsWith("Box",StringComparison.Ordinal)))
         foreach(var candidate in scanner.Compound(record.Payload).Where(t=>t.Type==10&&t.Name.StartsWith("Slot",StringComparison.Ordinal)))
             if(scanner.Compound(candidate.Payload).Any(t=>t.Name=="UUID"&&TagUuid(bytes,t,uuid)))throw new InvalidOperationException("Pokémon UUID is already in this PC.");
         var name=Encoding.UTF8.GetBytes("Slot"+slot);
-        using var result=new MemoryStream();int pos=b.End-1;result.Write(bytes,0,pos);
+        using var result=new MemoryStream();int pos=b==null?bytes.Length-1:b.End-1;result.Write(bytes,0,pos);
         result.WriteByte(10);result.WriteByte((byte)(name.Length>>8));result.WriteByte((byte)name.Length);result.Write(name);result.Write(payload);
         result.Write(bytes,pos,bytes.Length-pos);return Compress(result.ToArray());
     }

@@ -98,7 +98,7 @@ internal static class CobblemonWorldReader
                 var shiny = native["Shiny"] is JsonValue val && (val.TryGetValue<bool>(out var flag) ? flag : val.TryGetValue<int>(out var num) && num != 0);
                 slots.Add(new JsonObject { ["id"]=uuid.ToString(), ["index"]=s, ["speciesId"]=species,
                     ["form"]=native["FormId"]?.DeepClone(), ["gender"]=native["Gender"]?.DeepClone(),
-                    ["level"]=native["Level"]?.DeepClone(), ["shiny"]=shiny, ["native"]=native.DeepClone() });
+                    ["level"]=native["Level"]?.DeepClone(), ["shiny"]=shiny, ["iconKey"]="owned:"+uuid.ToString("D"), ["native"]=native.DeepClone() });
             }
             boxes.Add(new JsonObject { ["index"]=b, ["name"]=box["BoxName"]?.DeepClone(), ["slots"]=slots });
         }
@@ -120,11 +120,11 @@ internal static class CobblemonWorldReader
                 if(!ids.Add(uuid))throw new InvalidDataException("Duplicate Pokémon UUID across PC and party.");
                 var species=mon["Species"]?.GetValue<string>()??throw new InvalidDataException("Missing party species.");
                 var shiny=mon["Shiny"] is JsonValue val&&(val.TryGetValue<bool>(out var flag)?flag:val.TryGetValue<int>(out var num)&&num!=0);
-                partySlots.Add(new JsonObject{["id"]=uuid.ToString(),["index"]=i,["speciesId"]=species,["form"]=mon["FormId"]?.DeepClone(),["gender"]=mon["Gender"]?.DeepClone(),["level"]=mon["Level"]?.DeepClone(),["shiny"]=shiny,["native"]=mon.DeepClone()});
+                partySlots.Add(new JsonObject{["id"]=uuid.ToString(),["index"]=i,["speciesId"]=species,["form"]=mon["FormId"]?.DeepClone(),["gender"]=mon["Gender"]?.DeepClone(),["level"]=mon["Level"]?.DeepClone(),["shiny"]=shiny,["iconKey"]="owned:"+uuid.ToString("D"),["native"]=mon.DeepClone()});
             }
         }
         return new JsonObject { ["schema"]=1, ["mode"]="read-only", ["worldLive"]=false,
-            ["playerId"]=owner??"", ["boxes"]=boxes, ["party"]=partySlots, ["pcAvailable"]=filePath!=null,
+            ["playerId"]=owner??"", ["boxes"]=boxes, ["party"]=partySlots, ["pcAvailable"]=filePath!=null, ["partyAvailable"]=matchingParty.Length==1,
             ["worldNotice"]=selected.Length>1?"Multiple PC owners found; launch the world with the bridge to identify your player.":filePath==null?"PC file not created yet. Party data is still available; PC slots refresh when the game creates them.":null,
             ["speciesRegistry"]=cache?["speciesRegistry"]?.DeepClone() ?? new JsonArray(),
             ["icons"]=cache?["icons"]?.DeepClone() ?? new JsonArray(),
