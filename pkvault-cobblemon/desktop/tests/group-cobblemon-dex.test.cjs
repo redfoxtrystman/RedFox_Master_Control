@@ -1,0 +1,15 @@
+const assert = require('node:assert/strict');
+const {groupCobblemonDex, getGeneration} = require('../.test-build/group-cobblemon-dex.js');
+const entry = (id, origin, generation, nationalPokedexNumber, labels) => ({id, name:id, origin, generation, nationalPokedexNumber, labels});
+const rows = [entry('pack:z','addon',1,2), entry('cobblemon:charizard','official',1,6), entry('cobblemon:bulbasaur','official',1,1), entry('cobblemon:chikorita','official',2,152), entry('cobblemon:custom','addon',undefined,2,['gen3']), entry('pack:unknown','addon'), entry('pack:a','addon',1,2), entry('pack:ten','addon',10,1)];
+const result = groupCobblemonDex(rows);
+assert.deepEqual(result.map(x=>x.key),['official:1','official:2','addon:1','addon:3','addon:10','addon:unknown']);
+assert.deepEqual(result[0].species.map(x=>x.id),['cobblemon:bulbasaur','cobblemon:charizard']);
+assert.deepEqual(result[2].species.map(x=>x.id),['pack:a','pack:z']);
+assert.equal(getGeneration(entry('x','addon',undefined,undefined,['gen7','gen8'])),undefined);
+assert.equal(getGeneration(entry('x','addon',12,undefined,['gen7'])),12);
+assert.equal(getGeneration(entry('x','addon',-1,undefined,['Gen 4'])),4);
+assert.throws(()=>groupCobblemonDex([rows[0],rows[0]]), /duplicate/);
+assert.deepEqual(groupCobblemonDex([]),[]);
+assert.deepEqual(rows.map(x=>x.id),['pack:z','cobblemon:charizard','cobblemon:bulbasaur','cobblemon:chikorita','cobblemon:custom','pack:unknown','pack:a','pack:ten']);
+console.log('9 assertions passed: ordering, origin separation, labels, unknowns, identity and nonmutation');

@@ -1,0 +1,53 @@
+import { groupCobblemonDex, type CobblemonSpecies, type DexGroup } from './group-cobblemon-dex';
+
+type OfficialSpecies = { id: string; nationalPokedexNumber: number; generation: number };
+export type RegistryForm = { name: string; aspects: string[]; genders: string[] };
+export type RegistrySpecies = CobblemonSpecies & { implemented: boolean; forms: RegistryForm[] };
+const object = (value: unknown): Record<string, unknown> => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected an object');
+  return value as Record<string, unknown>;
+};
+const text = (v: unknown): string => {
+  if (typeof v !== 'string' || !v.trim()) throw new Error('Expected nonempty text');
+  return v;
+};
+const strings = (v: unknown): string[] => {
+  if (!Array.isArray(v)) throw new Error('Expected list');
+  return v.map(text);
+};
+const positive = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+const id = (v: unknown): string => {
+  const s = text(v);
+  if (!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(s)) throw new Error('Invalid resource identifier');
+  return s;
+};
+/** Official species must be provided by PKVault's authoritative canonical species mapping.
+ * No assumption that a cobblemon namespace or a National Dex number proves origin.
+ * Unknown/new entries are retained as addon entries, not collapsed by number.
+ */
+export function parseRegistrySnapshot(input: unknown, official: readonly OfficialSpecies[]): RegistrySpecies[] {
+  const root = object(input);
+  if (root.schema !== 1 || root.mode !== 'read-only' || !Array.isArray(root.speciesRegistry)) throw new Error('Unsupported registry snapshot');
+  const canonical = new Map<string, OfficialSpecies>();
+  for (const species of official) {
+    if (canonical.has(id(species.id)) || !positive(species.nationalPokedexNumber) || !positive(species.generation)) throw new Error('Invalid canonical mapping');
+    canonical.set(species.id, species);
+  }
+  const seen = new Set<string>();
+  return root.speciesRegistry.map((entry: unknown): RegistrySpecies => {
+    const raw = object(entry);
+    const key = id(raw.id);
+    if (seen.has(key)) throw new Error('Duplicate species: '+key);
+    seen.add(key);
+    const number = positive(raw.nationalPokedexNumber) ? raw.nationalPokedexNumber : undefined;
+    const known = canonical.get(key);
+    const match = known && known.nationalPokedexNumber === number ? known : undefined;
+    if (typeof raw.implemented !== 'boolean' || !Array.isArray(raw.forms)) throw new Error('Invalid species registry metadata');
+    return { id: key, name: text(raw.name), origin: match ? 'official' : 'addon', nationalPokedexNumber: number,
+      generation: match?.generation, labels: strings(raw.labels), implemented: raw.implemented,
+      forms: raw.forms.map((entry: unknown) => { const f = object(entry); return { name: text(f.name), aspects: strings(f.aspects), genders: strings(f.genders) }; }) };
+  });
+}
+export function groupRegistrySnapshot(input: unknown, official: readonly OfficialSpecies[]): DexGroup[] {
+  return groupCobblemonDex(parseRegistrySnapshot(input, official));
+}

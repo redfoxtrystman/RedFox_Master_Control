@@ -22,6 +22,8 @@ else
   git -C "$repo" diff --name-only --diff-filter=U > "$audit/conflicts.txt"
 fi
 git -C "$repo" status --short > "$audit/status.txt"
+if [ -f "$audit/conflicts.txt" ]; then echo "Unmerged paths:"; cat "$audit/conflicts.txt"; fi
+cat "$audit/merge-log.txt"
 git -C "$repo" ls-files -u > "$audit/conflict-stages.txt"
 git -C "$repo" diff --cc > "$audit/conflicts.diff"
 # Preserve exact custom PKHeX changes separately, do not overwrite 2.5.3's DLL.
