@@ -134,3 +134,8 @@ edit('frontend/src/storage/move/validation/rules/validate-main-to-save.ts',[
  'theirs'
 ])
 print('Second pass candidate paths:',len(resolved))
+
+# Compiler found the previous two-way session merge omitted the closing method
+# brace before upstream's Android directory helper. Keep the legacy retry and
+# lifetime behavior, with the complete upstream helper.
+amend('PKVault.Core/db/services/SessionService.cs',lambda s:once(s,'        }\n    /// Android only: DB folder is always in BaseDirectory','        }\n    }\n\n    /// Android only: DB folder is always in BaseDirectory'))
