@@ -67,4 +67,22 @@ edit('frontend/src/pages/saves.tsx','export const SavesPage:',"import { Cobblemo
 edit('frontend/src/pages/saves.tsx','      {!isLoading && saveInfos.length === 0','      <CobblemonWorldCard />\n      {!isLoading && saveInfos.length === 0')
 edit('frontend/src/routes/storage.tsx','const searchSchema = z.object({','const searchSchema = z.object({\n  cobblemon: z.boolean().optional(),')
 edit('frontend/src/pages/storage.tsx','export const StoragePage:',"import { CobblemonStorageView } from '../pokedex/cobblemon/cobblemon-storage-view';\nimport { Route as StorageRoute } from '../routes/storage';\n\nexport const StoragePage:")
-edit('frontend/src/pages/storage.tsx',"  console.log('page storage')","  const cobblemon = StorageRoute.useSearch({select:s=>s.cobblemon ?? false});\n  if (cobblemon) return <CobblemonStorageView />;\n  console.log('page storage')")
+edit('frontend/src/pages/storage.tsx',"  console.log('page storage')","  const cobblemon = StorageRoute.useSearch({select:s=>s.cobblemon ?? false});\n  console.log('page storage')")
+edit('frontend/src/pages/storage.tsx','right={<StoragePanelWrapperDetails />}','right={cobblemon ? <CobblemonStorageView /> : <StoragePanelWrapperDetails />}')
+
+# Restore normal game navigation even when a previous world selection is retained.
+edit('frontend/src/pages/saves.tsx','                    storages: [','                    cobblemon: false,\n                    storages: [')
+# Allow returning to Minecraft from the existing game selection row.
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','export const StoragePanelGameList:',"import { useCobblemonDex } from '../../../pokedex/cobblemon/cobblemon-dex-state';\n\nexport const StoragePanelGameList:")
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','    const t', '    const t') if False else None
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','    const { t } = useTranslate();','    const { t } = useTranslate();\n    const { worldPath, snapshot } = useCobblemonDex();\n    const { storageIndex } = useCurrentStorage();')
+# One native world is currently selected, on the right panel only.
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','        const saveId = id === pkvaultStorageId ? null : Number(id);','''        if (id === 'cobblemon') {
+            navigate({ search: search => ({...search, cobblemon:true,selected:undefined}) });
+            return;
+        }
+        const saveId = id === pkvaultStorageId ? null : Number(id);''')
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','                    storages: setStorage(search.storages, { saveId }),','                    cobblemon: storageIndex === 1 ? false : search.cobblemon,\n                    storages: setStorage(search.storages, { saveId }),')
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','            ...saveInfos.map','            ...(worldPath && storageIndex === 1 ? [{id:"cobblemon",imgSrc:snapshot?.grassBlockIconUrl ?? "/logo.svg",label:"Minecraft / Cobblemon"}] : []),\n            ...saveInfos.map')
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','renderHoverCard={({ item, selected }, { reduce }) => item.id === pkvaultStorageId','renderHoverCard={({ item, selected }, { reduce }) => item.id === "cobblemon" ? <UIButton name="open-cobblemon" controlLabel="Minecraft" onClick={()=>{onChange(item.id);reduce();}}>Minecraft / Cobblemon</UIButton> : item.id === pkvaultStorageId')
+edit('frontend/src/storage/panel/game-list/storage-panel-game-list.tsx','            item.id === pkvaultStorageId\n                ? <GamePkvaultExpanded','            item.id === "cobblemon" ? <UIButton key={item.id} name="open-cobblemon-expanded" controlLabel="Minecraft" onClick={()=>{onChange(item.id);reduce();}}>Minecraft / Cobblemon</UIButton> : item.id === pkvaultStorageId\n                ? <GamePkvaultExpanded')

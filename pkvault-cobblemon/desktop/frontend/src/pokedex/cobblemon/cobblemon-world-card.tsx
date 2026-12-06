@@ -17,14 +17,14 @@ export const CobblemonWorldCard: React.FC = () => {
             <Group align='end'>
                 <TextInput label='World folder' placeholder='Folder containing level.dat' value={path} onChange={e=>setPath(e.currentTarget.value)} style={{flex:1}}/>
                 {desktop.fileExplore && <UIButton name='browse-minecraft-world' controlLabel='Browse world' onClick={async()=>{
-                    const r=await desktop.fileExplore!({type:DesktopMessageType.FILE_EXPLORE,id:'folder',directoryOnly:true,basePath:path,multiselect:false});
+                    const r=await desktop.fileExplore!({type:DesktopMessageType.FILE_EXPLORE,id:1,directoryOnly:true,basePath:path,multiselect:false});
                     const selected=r?.values?.[0]; if(selected){setPath(selected);connect(selected);}
                 }}>Browse</UIButton>}
                 <UIButton name='load-minecraft-world' controlLabel='Load world' disabled={!path.trim()} onClick={()=>connect(path)}>Load world</UIButton>
                 {worldPath && <UIButton name='remove-minecraft-world' controlLabel='Remove world' variant='default' onClick={disconnect}>Remove</UIButton>}
             </Group>
             {snapshot && <Group><Text size='sm'>{snapshot.entries.length} Pokémon · {snapshot.worldLive?'Live world':'Saved PC'}</Text>
-                <UIButton name='open-minecraft-storage' controlLabel='Open Storage' onClick={()=>navigate({to:'/storage',search:{cobblemon:true}})}>Open Storage</UIButton>
+                <UIButton name='open-minecraft-storage' controlLabel='Open Storage' onClick={()=>navigate({to:'/storage',search:{cobblemon:true,storages:[{saveId:null},{saveId:null}],selected:undefined}})}>Open Storage</UIButton>
             </Group>}
             {error && <Alert color='red'>{error}</Alert>}
         </Stack>

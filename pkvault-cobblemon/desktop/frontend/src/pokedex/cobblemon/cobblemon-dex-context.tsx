@@ -53,7 +53,7 @@ function parseSnapshot(raw: string): Snapshot {
 }
 
 export const CobblemonDexProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
-    const [link, setLink] = React.useState<Link>(() => { const worldPath=localStorage.getItem('pkvault-cobblemon-world'); return worldPath?{worldPath}:undefined; });
+    const [link, setLink] = React.useState<Link | undefined>(() => { const worldPath=localStorage.getItem('pkvault-cobblemon-world'); return worldPath?{worldPath}:undefined; });
     const [snapshot, setSnapshot] = React.useState<Snapshot>();
     const [error, setError] = React.useState<string>();
     const [linking, setLinking] = React.useState(false);
