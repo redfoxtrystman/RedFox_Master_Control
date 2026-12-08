@@ -1,0 +1,42 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "botanypots"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "pixelmonrejuvenated:berry_leaves_kelpsy"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "cobblemon:kelpsy_berry"
+    }
+  ],
+  "type": "botanypots:crop",
+  "input": {
+    "item": "pixelmonrejuvenated:berry_leaves_kelpsy"
+  },
+  "soil": {
+    "tag": "botanypots:soil/dirt"
+  },
+  "grow_time": 1200,
+  "display": {
+    "type": "botanypots:aging",
+    "block": "pixelmonrejuvenated:berry_leaves_kelpsy"
+  },
+  "drops": [
+    {
+      "type": "botanypots:items",
+      "items": [
+        {
+          "result": {
+            "id": "cobblemon:kelpsy_berry",
+            "count": 1
+          },
+          "chance": 1
+        }
+      ]
+    }
+  ]
+}

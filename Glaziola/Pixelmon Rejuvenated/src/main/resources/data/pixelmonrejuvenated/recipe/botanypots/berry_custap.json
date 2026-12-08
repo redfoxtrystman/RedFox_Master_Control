@@ -1,0 +1,42 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "botanypots"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "pixelmonrejuvenated:berry_leaves_custap"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "cobblemon:custap_berry"
+    }
+  ],
+  "type": "botanypots:crop",
+  "input": {
+    "item": "pixelmonrejuvenated:berry_leaves_custap"
+  },
+  "soil": {
+    "tag": "botanypots:soil/dirt"
+  },
+  "grow_time": 1200,
+  "display": {
+    "type": "botanypots:aging",
+    "block": "pixelmonrejuvenated:berry_leaves_custap"
+  },
+  "drops": [
+    {
+      "type": "botanypots:items",
+      "items": [
+        {
+          "result": {
+            "id": "cobblemon:custap_berry",
+            "count": 1
+          },
+          "chance": 1
+        }
+      ]
+    }
+  ]
+}

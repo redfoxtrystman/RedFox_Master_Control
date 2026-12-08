@@ -15,7 +15,7 @@ public final class BirdOrbs {
     public static final DeferredItem<BirdOrbItem> TRES = ITEMS.register("tres_orb", () -> new BirdOrbItem(new Item.Properties()));
     public static void register(IEventBus bus) { ITEMS.register(bus); }
     public static void populate(CreativeModeTab.Output output) {
-        output.accept(ORB.get());output.accept(UNO.get());output.accept(DOS.get());output.accept(TRES.get());
+        output.accept(ORB.asItem());output.accept(UNO.asItem());output.accept(DOS.asItem());output.accept(TRES.asItem());
     }
     private BirdOrbs() {}
 }

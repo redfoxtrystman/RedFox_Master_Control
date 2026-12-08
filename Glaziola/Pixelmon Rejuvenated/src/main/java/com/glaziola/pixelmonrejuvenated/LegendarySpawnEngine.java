@@ -6,6 +6,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandSourceStack;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.bus.api.EventPriority;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -43,56 +48,116 @@ public final class LegendarySpawnEngine {
     private LegendarySpawnEngine() { }
     public static void register() {net.neoforged.neoforge.common.NeoForge.EVENT_BUS.register(LegendarySpawnEngine.class);}
 
+    private static TimerState timer(MinecraftServer server) {
+        return SERVERS.computeIfAbsent(server, s -> {
+            Config settings = Config.load();
+            return new TimerState(settings, delay(settings, s.getPlayerCount()));
+        });
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void registerCommands(RegisterCommandsEvent event) {
+        // Register the requested bare plural command. Do not replace the singular
+        // Cobblemon /checkspawn command or its bucket subcommands.
+        event.getDispatcher().register(Commands.literal("checkspawns").executes(
+            context -> checkSpawns(context.getSource())));
+    }
+
+    private static void reply(CommandSourceStack source, String text) {
+        source.sendSuccess(() -> Component.literal(text).withStyle(ChatFormatting.GOLD), false);
+    }
+
+    private static int checkSpawns(CommandSourceStack source) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        TimerState state = timer(source.getServer());
+        if (!state.config.enabled) { reply(source, "Legendary spawning is disabled."); return 0; }
+        if (RULES.isEmpty()) { reply(source, "No legendary spawn rules loaded. Check the server log."); return 0; }
+        int seconds = (Math.max(0, state.ticksRemaining) + 19) / 20;
+        reply(source, String.format(Locale.ROOT, "Next legendary spawn attempt: %dm %02ds (at 20 TPS); chance: %.1f%%",
+            seconds / 60, seconds % 60, state.config.spawnChance * 100));
+        reply(source, "Last attempt: " + state.lastOutcome);
+        // Throttle expensive terrain scans; never consume the live spawner's RNG.
+        long now = System.nanoTime();
+        Preview cached = state.previews.get(player);
+        if (cached == null || now - cached.created >= 5_000_000_000L) {
+            try {
+                List<Candidate> candidates = scan(player, state.config, new Random());
+                Set<String> names = new TreeSet<>();
+                for (Candidate c : candidates) names.add(pretty(c.rule.species) + " (Lv. " + c.rule.level + ")");
+                cached = new Preview(now, List.copyOf(names));
+                state.previews.put(player, cached);
+            } catch (RuntimeException | LinkageError failure) {
+                System.err.println("[Pixelmon Rejuvenated] /checkspawns failed: " + failure);
+                reply(source, "Could not inspect spawn locations; check the server log.");
+                return 0;
+            }
+        }
+        reply(source, cached.names.isEmpty() ? "No eligible legendary locations found nearby right now." :
+            "Eligible nearby now (sampled loaded terrain): " + String.join(", ", cached.names));
+        reply(source, "Conditions may change before the attempt; a spawn is not guaranteed.");
+        return 1;
+    }
+
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (server.getPlayerList().getPlayers().isEmpty()) return;
-        TimerState state = SERVERS.computeIfAbsent(server, s -> {
-            Config settings = Config.load();
-            return new TimerState(settings, delay(settings, server.getPlayerCount()));
-        });
+        TimerState state = timer(server);
         if (!state.config.enabled || RULES.isEmpty()) return;
         if (--state.ticksRemaining > 0) return;
         state.ticksRemaining = delay(state.config, server.getPlayerCount());
-        try { attempt(server, state.config); }
-        catch (Exception exception) {
-            System.err.println("[Pixelmon Rejuvenated] Legendary spawn check failed: " + exception);
+        try { state.lastOutcome = attempt(server, state.config); }
+        catch (Exception | LinkageError exception) {
+            state.lastOutcome = "Error: " + exception.getClass().getSimpleName();
+            exception.printStackTrace(System.err);
         }
+        System.out.println("[Pixelmon Rejuvenated] Legendary attempt: " + state.lastOutcome
+            + "; next in " + state.ticksRemaining + " ticks");
     }
 
-    /** One chosen online player, like Pixelmon's shared legendary-spawn timer. */
-    private static void attempt(MinecraftServer server, Config cfg) {
-        List<ServerPlayer> players = server.getPlayerList().getPlayers().stream()
-                .filter(p -> p.isAlive() && !p.isSpectator() && p.serverLevel() instanceof ServerLevel)
-                .toList();
-        if (players.isEmpty()) return;
-        ServerPlayer player = players.get(RANDOM.nextInt(players.size()));
+    /** One shared chance roll; try other online players if the first has no eligible terrain. */
+    private static String attempt(MinecraftServer server, Config cfg) {
+        List<ServerPlayer> players = new ArrayList<>(server.getPlayerList().getPlayers().stream()
+                .filter(p -> p.isAlive() && !p.isSpectator()).toList());
+        if (players.isEmpty()) return "No eligible online players";
+        if (RANDOM.nextDouble() >= cfg.spawnChance) return "Chance roll failed";
+        Collections.shuffle(players, RANDOM);
+        for (ServerPlayer player : players) {
+            List<Candidate> eligible = scan(player, cfg, RANDOM);
+            Candidate selected = weightedChoice(eligible);
+            if (selected == null) continue;
+            return spawnAndAnnounce(server, player, player.serverLevel(), selected, cfg)
+                ? "Spawned " + pretty(selected.rule.species) : "Spawn command rejected for " + pretty(selected.rule.species);
+        }
+        return "No eligible loaded terrain for any online player";
+    }
+
+    /** The command and actual attempts share this exact eligibility scanner. */
+    private static List<Candidate> scan(ServerPlayer player, Config cfg, Random random) {
         ServerLevel level = player.serverLevel();
         List<Candidate> eligible = new ArrayList<>();
         BlockPos center = player.blockPosition();
-        // Different blocks and biomes can all compete in one attempt. Only
-        // existing loaded chunks are examined. No forced chunk generation.
+        List<Rule> active = RULES.stream().filter(r -> r.rarity > 0 && matchesWorld(r, level, center)).toList();
+        Set<Long> sampled = new HashSet<>();
         for (int i = 0; i < cfg.searchAttempts; i++) {
-            double angle = RANDOM.nextDouble() * (Math.PI * 2.0D);
-            double distance = cfg.minDistance + RANDOM.nextDouble() * (cfg.maxDistance - cfg.minDistance);
+            double angle = random.nextDouble() * (Math.PI * 2.0D);
+            double distance = cfg.minDistance + random.nextDouble() * (cfg.maxDistance - cfg.minDistance);
             int x = center.getX() + (int)Math.round(Math.cos(angle) * distance);
             int z = center.getZ() + (int)Math.round(Math.sin(angle) * distance);
-            BlockPos probe = new BlockPos(x, center.getY(), z);
-            if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) continue;
-            for (Rule rule : RULES) {
-                if (!matchesWorld(rule, level, probe)) continue;
-                BlockPos spawn = selectSpot(rule, level, x, z);
-                if (spawn == null) continue;
+            long key = ((long)x << 32) | (z & 0xffffffffL);
+            if (!sampled.add(key) || !level.getChunkSource().hasChunk(x >> 4, z >> 4)) continue;
+            long dx = (long)x - center.getX(), dz = (long)z - center.getZ();
+            if (dx*dx + dz*dz < (long)cfg.minDistance*cfg.minDistance ||
+                dx*dx + dz*dz > (long)cfg.maxDistance*cfg.maxDistance) continue;
+            for (Rule rule : active) {
+                BlockPos spawn = selectSpot(rule, level, x, z, random);
+                if (spawn == null || spawn.getY() < rule.minY || spawn.getY() > rule.maxY) continue;
                 if (!matchBiomeList(rule.biomes,level,spawn,true) || matchBiomeList(rule.excludedBiomes,level,spawn,false)) continue;
                 if (!rule.structures.isEmpty() && !withinRequestedStructure(rule,level,spawn)) continue;
-                if ((long)(spawn.getX()-center.getX())*(spawn.getX()-center.getX()) + (long)(spawn.getZ()-center.getZ())*(spawn.getZ()-center.getZ()) < (long)cfg.minDistance * cfg.minDistance) continue;
                 eligible.add(new Candidate(rule, spawn));
             }
         }
-        if (eligible.isEmpty() || RANDOM.nextDouble() >= cfg.spawnChance) return;
-        Candidate selected = weightedChoice(eligible);
-        if (selected == null) return;
-        spawnAndAnnounce(server, player, level, selected, cfg);
+        return eligible;
     }
 
     private static boolean matchesWorld(Rule r, ServerLevel level, BlockPos position) {
@@ -148,7 +213,7 @@ public final class LegendarySpawnEngine {
     }
 
     /** Require a valid terrain context as well as biome. Never forcibly spawn in stone. */
-    private static BlockPos selectSpot(Rule r, ServerLevel level, int x, int z) {
+    private static BlockPos selectSpot(Rule r, ServerLevel level, int x, int z, Random random) {
         int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
         boolean belowGround = r.contexts.stream().anyMatch(s -> s.equals("Underground") || s.equals("Indoors"));
         if (belowGround) {
@@ -156,33 +221,49 @@ public final class LegendarySpawnEngine {
             int lowest = Math.max(level.getMinBuildHeight()+2,r.minY);
             if (floorY < lowest) return null;
             for (int i = 0; i < 48; i++) {
-                int y = lowest + RANDOM.nextInt(floorY-lowest+1);
+                int y = lowest + random.nextInt(floorY-lowest+1);
                 if (y <= level.getMinBuildHeight() + 1 || y < r.minY) continue;
                 BlockPos p = new BlockPos(x,y,z);
                 if (openSpace(level,p) && !level.canSeeSky(p) && sturdyBelow(level,p)) return p;
             }
             return null;
         }
-        if (r.contexts.stream().anyMatch(s -> s.contains("Water") || s.equals("Liquid Floor"))) {
-            for (int y = Math.min(top + 3,level.getMaxBuildHeight()-2); y >= Math.max(level.getMinBuildHeight()+1,top-12); y--) {
+        if (r.contexts.contains("Water")) {
+            int highest = Math.min(Math.min(top, r.maxY), level.getMaxBuildHeight()-2);
+            int lowest = Math.max(level.getMinBuildHeight()+1,r.minY);
+            if (highest < lowest) return null;
+            for (int i=0;i<48;i++) {
+                int y = highest - random.nextInt(highest-lowest+1);
                 BlockPos p = new BlockPos(x,y,z);
-                if (y < r.minY || y > r.maxY) continue;
-                boolean water = level.getFluidState(p).is(FluidTags.WATER);
-                if ((water || level.getFluidState(p.below()).is(FluidTags.WATER)) &&
-                    level.getBlockState(p.above()).isAir()) return p.above();
+                if (level.getFluidState(p).is(FluidTags.WATER) &&
+                    level.getFluidState(p.above()).is(FluidTags.WATER)) return p;
             }
             return null;
         }
-        if (r.contexts.stream().anyMatch(s -> s.contains("Lava"))) {
-            for (int y = Math.min(top + 3,level.getMaxBuildHeight()-2); y >= Math.max(level.getMinBuildHeight()+1,top-12); y--) {
+        if (r.contexts.contains("Surface Water")) {
+            for (int y = Math.min(top+3, level.getMaxBuildHeight()-2); y >= Math.max(level.getMinBuildHeight()+1,top-12); y--) {
                 BlockPos p = new BlockPos(x,y,z);
-                if (y < r.minY || y > r.maxY) continue;
-                if (level.getFluidState(p.below()).is(FluidTags.LAVA) && openSpace(level,p)) return p;
+                if (y>=r.minY && y<=r.maxY && level.getFluidState(p.below()).is(FluidTags.WATER) && openSpace(level,p)) return p;
+            }
+            return null;
+        }
+        if (r.contexts.stream().anyMatch(s -> s.contains("Lava") || s.equals("Liquid Floor"))) {
+            boolean underground = r.contexts.contains("Underground Lava");
+            boolean liquidFloor = r.contexts.contains("Liquid Floor");
+            int highest = Math.min(Math.min(underground ? top-4 : top+3,r.maxY),level.getMaxBuildHeight()-2);
+            int lowest = Math.max(Math.max(level.getMinBuildHeight()+1,r.minY),underground ? level.getMinBuildHeight()+1 : top-12);
+            if (highest < lowest) return null;
+            for (int i=0;i<(underground?48:highest-lowest+1);i++) {
+                int y = underground ? lowest+random.nextInt(highest-lowest+1) : highest-i;
+                BlockPos p = new BlockPos(x,y,z);
+                if (liquidFloor && (level.getFluidState(p).is(FluidTags.WATER) || level.getFluidState(p).is(FluidTags.LAVA))
+                    && sturdyBelow(level,p)) return p;
+                if (level.getFluidState(p.below()).is(FluidTags.LAVA) && openSpace(level,p) && (!underground || !level.canSeeSky(p))) return p;
             }
             return null;
         }
         if (r.contexts.contains("Air")) {
-            int y = Math.max(r.minY, top + 10 + RANDOM.nextInt(16));
+            int y = Math.max(r.minY, top + 10 + random.nextInt(16));
             if (y > r.maxY || y >= level.getMaxBuildHeight()-3) return null;
             BlockPos p = new BlockPos(x,y,z);
             return openSpace(level,p) && level.canSeeSky(p) ? p : null;
@@ -209,16 +290,16 @@ public final class LegendarySpawnEngine {
         return candidates.get(candidates.size()-1);
     }
 
-    private static void spawnAndAnnounce(MinecraftServer server, ServerPlayer focus, ServerLevel level, Candidate candidate, Config cfg) {
+    private static boolean spawnAndAnnounce(MinecraftServer server, ServerPlayer focus, ServerLevel level, Candidate candidate, Config cfg) {
         Rule rule=candidate.rule;
         BlockPos pos=candidate.pos;
         Vec3 p=new Vec3(pos.getX()+0.5D,pos.getY(),pos.getZ()+0.5D);
         String command="spawnpokemonat "+p.x+" "+p.y+" "+p.z+" "+rule.species+" level="+rule.level;
-        int result=server.getCommands().performPrefixedCommand(
+        int result=CommandCompat.run(server.getCommands(),
             focus.createCommandSourceStack().withLevel(level).withPosition(p).withPermission(4).withSuppressedOutput(),command);
         if(result<=0) {
             System.err.println("[Pixelmon Rejuvenated] Legendary spawn command rejected: "+command);
-            return;
+            return false;
         }
         String species = pretty(rule.species);
         String biome = level.registryAccess().registryOrThrow(Registries.BIOME).getKey(level.getBiome(pos).value()) == null
@@ -228,6 +309,7 @@ public final class LegendarySpawnEngine {
             if (recipient.serverLevel()==level && (cfg.globalAnnouncements || recipient.position().distanceToSqr(p)<=cfg.announcementRadius*cfg.announcementRadius))
                 recipient.sendSystemMessage(message);
         }
+        return true;
     }
     private static String pretty(String s) {
         return switch(s) {
@@ -273,8 +355,11 @@ public final class LegendarySpawnEngine {
         }
     }
     private record Candidate(Rule rule,BlockPos pos) { }
+    private record Preview(long created,List<String> names) { }
     private static final class TimerState {
         final Config config;int ticksRemaining;
+        String lastOutcome = "Not attempted since this server started";
+        final WeakHashMap<ServerPlayer, Preview> previews = new WeakHashMap<>();
         TimerState(Config config,int ticks) {this.config=config;this.ticksRemaining=ticks;}
     }
     private static final class Config {

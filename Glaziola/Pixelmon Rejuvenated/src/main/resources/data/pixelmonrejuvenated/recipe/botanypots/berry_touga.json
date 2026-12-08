@@ -1,0 +1,42 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "botanypots"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "pixelmonrejuvenated:berry_leaves_touga"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "cobblemon:touga_berry"
+    }
+  ],
+  "type": "botanypots:crop",
+  "input": {
+    "item": "pixelmonrejuvenated:berry_leaves_touga"
+  },
+  "soil": {
+    "tag": "botanypots:soil/dirt"
+  },
+  "grow_time": 1200,
+  "display": {
+    "type": "botanypots:aging",
+    "block": "pixelmonrejuvenated:berry_leaves_touga"
+  },
+  "drops": [
+    {
+      "type": "botanypots:items",
+      "items": [
+        {
+          "result": {
+            "id": "cobblemon:touga_berry",
+            "count": 1
+          },
+          "chance": 1
+        }
+      ]
+    }
+  ]
+}

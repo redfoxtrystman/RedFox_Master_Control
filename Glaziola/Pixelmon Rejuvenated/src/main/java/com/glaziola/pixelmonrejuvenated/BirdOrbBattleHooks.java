@@ -44,7 +44,7 @@ public final class BirdOrbBattleHooks {
             registered = true;
             System.out.println("[Rejuvenated] Bird orbs subscribed to Cobblemon BATTLE_FAINTED (250 defeats)");
         } catch (ReflectiveOperationException | IllegalStateException error) {
-            throw new IllegalStateException("Cannot register Cobblemon battle charging; verify Cobblemon 1.8.1",error);
+            throw new IllegalStateException("Cannot register Cobblemon battle charging; verify the installed Cobblemon version",error);
         }
     }
 
@@ -80,7 +80,7 @@ public final class BirdOrbBattleHooks {
                 player.getServer().execute(() -> {
                     chargeInventory(player);
                     if (dropOrb) {
-                        ItemStack reward = new ItemStack(BirdOrbs.ORB.get());
+                        ItemStack reward = new ItemStack(BirdOrbs.ORB.asItem());
                         if (!player.getInventory().add(reward)) player.drop(reward, false);
                     }
                 });

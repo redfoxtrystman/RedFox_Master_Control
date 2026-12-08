@@ -1,0 +1,42 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "botanypots"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "pixelmonrejuvenated:berry_leaves_leppa"
+    },
+    {
+      "type": "neoforge:item_exists",
+      "item": "cobblemon:leppa_berry"
+    }
+  ],
+  "type": "botanypots:crop",
+  "input": {
+    "item": "pixelmonrejuvenated:berry_leaves_leppa"
+  },
+  "soil": {
+    "tag": "botanypots:soil/dirt"
+  },
+  "grow_time": 1200,
+  "display": {
+    "type": "botanypots:aging",
+    "block": "pixelmonrejuvenated:berry_leaves_leppa"
+  },
+  "drops": [
+    {
+      "type": "botanypots:items",
+      "items": [
+        {
+          "result": {
+            "id": "cobblemon:leppa_berry",
+            "count": 1
+          },
+          "chance": 1
+        }
+      ]
+    }
+  ]
+}

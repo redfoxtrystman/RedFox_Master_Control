@@ -45,8 +45,8 @@ public final class BirdOrbItem extends Item {
     @Override public int getBarWidth(ItemStack stack) { return Math.round(13f * progress(stack) / TARGET); }
     @Override public int getBarColor(ItemStack stack) {
         if (fullyCharged(stack)) return 0x60ed66;
-        if (stack.is(BirdOrbs.UNO.get())) return 0x8acaff;
-        if (stack.is(BirdOrbs.DOS.get())) return 0xf4e354;
+        if (stack.is(BirdOrbs.UNO.asItem())) return 0x8acaff;
+        if (stack.is(BirdOrbs.DOS.asItem())) return 0xf4e354;
         return 0xff7a49;
     }
     @Override
@@ -102,13 +102,13 @@ public final class BirdOrbItem extends Item {
     private boolean trySummon(Player player, ItemStack stack, double x, double y, double z) {
         if (!(player instanceof ServerPlayer sp) || !fullyCharged(stack)) return false;
         String species;
-        if (stack.is(BirdOrbs.UNO.get())) species = "articuno";
-        else if (stack.is(BirdOrbs.DOS.get())) species = "zapdos";
-        else if (stack.is(BirdOrbs.TRES.get())) species = "moltres";
+        if (stack.is(BirdOrbs.UNO.asItem())) species = "articuno";
+        else if (stack.is(BirdOrbs.DOS.asItem())) species = "zapdos";
+        else if (stack.is(BirdOrbs.TRES.asItem())) species = "moltres";
         else return false;
         String command = "spawnpokemonat " + x + " " + y + " " + z + " " + species;
         try {
-            int result = sp.getServer().getCommands().performPrefixedCommand(
+            int result = CommandCompat.run(sp.getServer().getCommands(),
                     sp.createCommandSourceStack().withPermission(4).withSuppressedOutput(), command);
             if (result <= 0) {
                 player.displayClientMessage(Component.literal("Failed to summon " + species + "; the orb was not consumed."), true);

@@ -25,7 +25,7 @@ public class RejuvenatedBerryLeaves extends LeavesBlock {
  @Override public boolean isRandomlyTicking(BlockState state){return true;}
  @Override public void randomTick(BlockState state,ServerLevel level,BlockPos pos,RandomSource random){
   int age=state.getValue(AGE);
-  if(!state.getValue(PERSISTENT)&&age<2&&random.nextInt(10)==0){level.setBlock(pos,state.setValue(AGE,age+1),2);}
+  if(age<2&&random.nextInt(10)==0){level.setBlock(pos,state.setValue(AGE,age+1),2);}
   super.randomTick(state,level,pos,random);
  }
  @Override protected InteractionResult useWithoutItem(BlockState state,Level level,BlockPos pos,Player player,BlockHitResult hit){
