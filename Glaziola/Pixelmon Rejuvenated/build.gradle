@@ -10,12 +10,29 @@ java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 neoForge { version = '21.1.268' }
 
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    maven { url = 'https://www.cursemaven.com'; content { includeGroup 'curse.maven' } }
+}
 
+// A local exact-version jar can be used offline; otherwise fetch the official
+// Cobblemon 1.8.4 NeoForge release from CurseMaven (file 9341850).
+def localCobblemon = file(providers.gradleProperty('cobblemonJar').getOrElse('libs/Cobblemon-neoforge-1.8.4+1.21.1.jar'))
+def cobblemon = localCobblemon.isFile() ? files(localCobblemon) : 'curse.maven:cobblemon-687131:9341850'
+if (providers.gradleProperty('cobblemonJar').isPresent() && !localCobblemon.isFile()) {
+    throw new GradleException("Cobblemon JAR not found: ${localCobblemon}")
+}
+if (localCobblemon.isFile()) {
+    new java.util.zip.ZipFile(localCobblemon).withCloseable { zip ->
+        if (zip.getEntry('com/cobblemon/mod/common/pokemon/Pokemon.class') == null ||
+            zip.getEntry('META-INF/neoforge.mods.toml') == null) {
+            throw new GradleException("Not a Cobblemon NeoForge JAR: ${localCobblemon}")
+        }
+    }
+}
 dependencies {
-    // Place your unmodified Cobblemon 1.8.4 NeoForge 1.21.1 JAR at libs/ before running Gradle.
-    compileOnly files('libs/Cobblemon-neoforge-1.8.4+1.21.1.jar')
-    localRuntime files('libs/Cobblemon-neoforge-1.8.4+1.21.1.jar')
+    implementation cobblemon
+    compileOnly 'org.jetbrains.kotlin:kotlin-stdlib:2.1.20'
 }
 
 tasks.withType(JavaCompile).configureEach {
