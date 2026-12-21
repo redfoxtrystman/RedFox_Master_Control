@@ -1,0 +1,6 @@
+v0.2.0 — Linux mock validation, 2026-12-21
+PASS: tracker core, actual tracker callbacks/native cell layouts.
+PASS: vehicle snapshot read/write, resizing, conflicting slots, invalid vehicle, no overwrite.
+PASS: vehicle addon source compiles as Linux C++17 translation unit.
+PASS: five Python mock tests; Python desktop files compile.
+NOT TESTED: Windows ASI links, live Save Garage API, Windows GUI, in-game operation.

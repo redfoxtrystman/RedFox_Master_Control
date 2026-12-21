@@ -1,0 +1,89 @@
+REDFOX ENTITY TRACKER | v0.1.0 | PC STORY MODE RESEARCH PROTOTYPE
+================================================================
+
+This is the source and build kit, NOT a precompiled ASI. It was compiled and
+tested against a simulated game interface on Linux. Windows linking and GTA VI
+in-game operation have not been tested. Do not use in multiplayer.
+
+REQUIREMENTS
+- Windows x64.
+- Working Kerosene 0.13.5 or newer (addon API 1.3; target 0.14.1).
+- ViceHook.dll already provided by the compatible Kerosene distribution.
+- GTA VI game build 1.0.2.1, numeric build 1794606036.
+- Microsoft Visual Studio x64 C++ compiler with Windows SDK (only for building).
+  Official Build Tools: https://visualstudio.microsoft.com/downloads/
+  Select "Desktop development with C++" in its installer.
+  No game files, executable, keys, loader, or third-party DLL are bundled.
+
+BUILD
+1. Extract the entire ZIP to a new folder (not inside the GTA installation).
+2. Double-click Build-RedFox.cmd, or run it from an x64 Native Tools prompt.
+   It does not download anything or deploy anything automatically.
+3. If successful, out\RedFoxEntityTracker.asi is created. If the build fails,
+   stop and send the error. Do not install an older/stale output.
+
+INSTALL (only after YOU choose to)
+1. Make a manual backup of the current story save using your established method.
+   This add-on never edits a game save.
+2. Close the game and launcher. Find the actual existing Kerosene.asi in your
+   working LARP/CNF setup. With Comodo, use the path visible to the contained
+   game rather than guessing a path from the host.
+3. Copy ONLY the new RedFoxEntityTracker.asi beside the existing Kerosene.asi.
+   Do not replace Kerosene or ViceHook. Do not copy the .lib/.obj files.
+4. Start the game in OFFLINE STORY MODE, outdoors, outside a mission.
+5. Open Kerosene the same way you normally do. Main Menu > Addons >
+   RedFox Entity Tracker. If absent, check Addon Settings and ViceHook.log.
+6. Enable tracker. This is OFF by default.
+
+USE
+- While the Kerosene menu is closed, aim at a pedestrian or animal WITHOUT
+  firing. Press Ctrl+M. The same hotkey unmarks that same still-live NPC.
+- Alternative: aim for a moment, open the add-on page within 15 seconds, select
+  Mark last aimed NPC. A valid target must still be available.
+- Controller: bind a two-button combo of your choice in Kerosene Settings >
+  Hotkeys > Addon Hotkeys. No controller combo is assigned by default.
+- Look at the normal minimap and pause map. Blue person icon = live candidate;
+  pink objective dot = last known location (after the entity is unavailable).
+  These are intended colors/icons, not yet verified for this add-on in game.
+- To remove any pin, select its slot number and choose Remove selected slot.
+- Read the slot rows if icons do not draw. LIVE means the game still returns
+  a matching entity handle/model and a valid position, NOT that it has a
+  permanent unique identity. LAST means no live observation is available.
+- Disabling hides every marker but preserves the saved points. When re-enabled,
+  last-known points can appear again. No old references are re-used.
+- Up to eight slots, no forced persistence, no spawning, changing NPC tasks,
+  freezing, save editing, or teleporting.
+
+LOCAL FILES
+Kerosene's own data folder for this add-on (typically):
+  mods\Kerosene\addons\redfox.entity-tracker\
+    markers.txt       slot/model/position/time, not a game save
+    observations.csv  mark, sample, loss, removal and stop events
+The log stays on your PC. No network code or automatic uploads. It stops
+appending at 10 MiB; markers continue. If disk saving fails, the menu reports it.
+Data is saved after marking/removal, every 10 seconds while enabled, and on
+clean shutdown. A crash can lose recent coordinate updates. All restored
+markers are LAST, never LIVE. An unreadable/malformed marker file stops the
+tracker rather than overwriting it. Preserve that file and ask for help.
+
+FIRST TEST
+- Mark ONE ordinary pedestrian. Confirm the icon and matching slot.
+- Follow them on foot for 30 seconds. The pin should update about four times
+  per second. Remove and repeat, then try a second NPC.
+- Leave the first NPC naturally: increase distance slowly, check the slot and
+  map, and note the last position if it becomes LAST. Repeat with an animal
+  or a non-mission unique character. See TECHNICAL-NOTES.md for the full plan.
+- If the game freezes, crashes, or gameplay changes: exit, remove our ASI,
+  leave Kerosene untouched, keep the logs. Do not disable your antivirus or
+  Comodo protection. If blocked, investigate rather than blindly allow it.
+
+UNINSTALL
+- In the add-on, disable tracking first; exit the game normally.
+- Remove only RedFoxEntityTracker.asi. The local markers/log can be kept or
+  deleted manually after backup. A full game restart clears any orphan map
+  icons after an abnormal shutdown. Never remove unrelated files.
+
+PS5
+This package is a Windows ASI and does not run on a standard PS5. No supported
+PS5 runtime loader for this add-on has been established. Save editing alone
+does not execute the live tracker. There is no PS5 build included.

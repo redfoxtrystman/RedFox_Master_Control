@@ -1,0 +1,125 @@
+REDFOX TOOLKIT v0.2.0 — SOURCE TEST KIT
+=======================================
+Windows x64, offline story mode only. The previous NPC tracker is included;
+you do not need the old download. This is a source build kit, not a
+precompiled ASI or installer. Windows linking and in-game operation are
+untested. Nothing installs or downloads automatically.
+
+A. TRANSFER YOUR PS5 STORY SAVE TO PC
+------------------------------------
+The imported story save replaces ONE chosen PC story slot, including its
+progress, inventory, characters and vehicles physically parked in its garages.
+Other PC story slots are not erased. Use Load Game to select the imported slot.
+
+Kerosene Saved Vehicles are independent: its data folder contains
+vehicles_saved.ini, other settings and saved entities. Keep the entire
+Kerosene folder. RedFox marker and capture data live there too. In-memory
+spawned vehicles and entities that were never saved may not survive.
+
+1. Fully exit GTA VI and LARP/CNF.
+2. Copy the entire actual PC 7952987A title-data folder (including saves,
+   profile, settings and storage) to a separate backup folder, AND copy
+   the entire Kerosene data folder to another backup. Verify both copies.
+   For Comodo, use paths the contained game actually uses, not guessed paths.
+3. Open your existing downloaded and decrypted PS5 manual story save in
+   Save Garage. Choose it by date and mission. Do not use the autosave.
+4. In Save Garage choose "Use this save on another platform" > "VODKA on this PC"
+   (direct PS5-to-VODKA support added in 1.66.0). Choose your actual existing
+   data root if not automatically shown. It must contain a readable PC manual
+   story save. Complete Save Garage's key-file setup if requested.
+5. Choose the PC manual slot you intend to replace. Review destination path.
+   Save Garage's experimental writer creates a new version, backs up
+   the old version and reads back the new one before reporting verified.
+   It does not copy your PS5 profile over your PC profile.
+6. Start the game, choose Load Game, find the imported PS5 mission. Check
+   Kerosene Saved Vehicles. Keep your backups until both are confirmed.
+
+You can do A entirely in existing Save Garage. If it cannot recognize the
+specific CNF build, STOP. Do not force a merge or replace the profile.
+
+B. OPTIONAL REDFOX DESKTOP COMPANION
+-----------------------------------
+1. Extract the complete ZIP outside the game directory.
+2. Python 3.10+ with Tkinter must already be installed on Windows.
+   Official download: https://www.python.org/downloads/windows/
+   No pip packages are needed.
+3. Double-click Open-RedFox-Desktop.cmd.
+4. Run Save Garage's WEB-based Windows distribution locally (Start Save
+   Garage.bat), and keep it open. Official releases:
+   https://github.com/NotHGM/save-garage/releases
+   Default API port 7283. Desktop editions use a random port and token;
+   supply them only if already known. RedFox does not save the token.
+   It only connects to 127.0.0.1.
+5. Open a decrypted source in Save Garage. If needed, select the actual
+   LARP data root in Save Garage's VODKA interface.
+6. Click Refresh source and PC slots. Select the source by date and
+   the existing PC story slot by path/provider/version.
+7. To REPLACE a PC story slot, check the backup confirmation only after
+   completing A1/A2; click Replace selected PC story slot and read the
+   final confirmation. This calls the upstream Save Garage writer.
+   If an error or timeout occurs, inspect Save Garage before retrying.
+   No bulk deletion, profile reset or autosave manipulation is included.
+8. To EXPORT instead, choose platform, manual slot and an existing staging
+   folder. Click Create export ZIP. It writes a fresh ZIP, never overwrites.
+   Do not blindly merge into a damaged PC save directory. Read the export's
+   instructions. Xbox export produces files, not a direct retail Xbox transfer.
+   PS5 encryption/resigning and Xbox cloud transfer remain in Save Garage.
+   RedFox's API behavior is tested with mocks only.
+
+C. BUILD THE OPTIONAL LIVE ADD-ONS
+---------------------------------
+Requirements:
+- Compatible Kerosene addon API 1.3 (Kerosene >= 0.13.5, target 0.14.1).
+- ViceHook.dll with getVehicleParts export for vehicle capture.
+- GTA VI build 1.0.2.1 (1794606036); other builds refuse to enable.
+- Official Microsoft Build Tools with Desktop development with C++ and
+  Windows SDK: https://visualstudio.microsoft.com/downloads/
+  No third-party executable or proprietary game files are included.
+
+Double-click Build-RedFox.cmd. It only builds locally. If both succeed,
+find these in LiveAddon\out:
+  RedFoxEntityTracker.asi
+  RedFoxVehicleCapture.asi
+With game and launcher closed, copy ONLY those two files alongside your
+existing Kerosene.asi. Do NOT replace Kerosene or ViceHook. Do not use
+stale binaries if a build failed. Do not disable antivirus or containment.
+
+Start in offline story mode, outdoors, outside missions. Kerosene > Addons:
+enable RedFox Entity Tracker and RedFox Vehicle Capture. Both are off by
+default. Test one at a time before enabling both.
+
+NPC tracker: aim normally at a pedestrian without firing, Ctrl+M marks/
+unmarks the same live entity. If the game unloads that entity, RedFox keeps
+a LAST known position rather than pretending it has a live GPS location.
+Remove manually in the menu. Eight slots. See LiveAddon\START-HERE.txt
+for detailed original tracker instructions.
+
+Vehicle capture: aim normally from OUTSIDE a vehicle, press Ctrl+Shift+V.
+When supported it writes a JSON in the Kerosene data folder:
+addons\redfox.vehicle-capture\captures. NOT yet integrated with the WAiNK
+phone scanner. If it cannot resolve the vehicle, no capture is written.
+It preserves fitted part IDs and unambiguous known slots. Kit/preset/empty
+slots and complete restoration are unverified; marked partial.
+
+To stage the captured vehicle in Kerosene's Saved Vehicles, close the game,
+open RedFox Desktop > Vehicle captures, choose captured JSON and your
+existing vehicles_saved.ini, enter a name, choose a staging folder, click
+Stage new saved-vehicle list. Appends to an unused slot without altering
+the original. Back up the original, review the staged list and only if you
+choose to test, rename the staged copy to vehicles_saved.ini and replace
+the original while the game is closed. Test spawning the partial entry
+in an isolated save. Missing parts or failed restoration are possible.
+If stability suffers, remove the two ASIs while the game is closed.
+Keep other Kerosene files and backups intact.
+
+D. NOT IMPLEMENTED
+------------------
+- Direct WAiNK scan hook and full vehicle configuration fidelity.
+- Default sleepwear/swimwear editing (specific preset mapping unverified).
+- True 4x4/6x6 drivetrain and motor conversion (no verified field or native).
+- Tracking NPCs continuously after despawn/reload.
+- PS5/Xbox runtime mods, universal encrypted save conversion, bulk profile migration.
+- One-click binary installer; Windows compiling and game testing pending.
+
+RedFox uses Kerosene's MIT-licensed public addon header (license included)
+and the documented local Save Garage API, rather than copying their apps.

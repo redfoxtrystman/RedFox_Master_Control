@@ -1,0 +1,6 @@
+LIBRARY ViceHook.dll
+EXPORTS
+    nativeInit
+    nativePush64
+    nativeCall
+    nativeExists

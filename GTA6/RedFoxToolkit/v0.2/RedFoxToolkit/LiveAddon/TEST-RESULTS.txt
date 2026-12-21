@@ -1,0 +1,2 @@
+PASS: 8 slots, duplicate protection, handle/model checks, invalid data, lost state, restart, removal, corrupt file protection.
+PASS: actual addon callbacks and native cell layouts; build/native gating; move, loss, old point, toggle, restart, reuse/model change, remove, cleanup.
