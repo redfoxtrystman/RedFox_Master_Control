@@ -1,0 +1,46 @@
+REDFOX PRIVATE PS5-TO-PC CONVERTER — v0.1
+========================================
+This is a local Windows command-line helper. It stages a NEW ZIP containing
+one new version of an existing PC manual save slot; it never writes to the
+running game's directory and never uploads your saves.
+
+Requirements: Python 3.10+ and the cryptography package. If missing, install
+Python from https://www.python.org/downloads/windows/ and run in PowerShell:
+  py -3 -m pip install cryptography
+You may use an already-installed compatible Python instead. No package is
+automatically installed by this helper.
+
+1. Extract this toolkit to a new folder.
+2. Double-click START-CONVERTER.cmd. Drag your PS5 Save Garage session ZIP
+   and your PC save-folder ZIP into the console when prompted (or paste paths).
+3. Approve the download of fixed, checksum-verified PUBLIC Save Garage engine
+   files and its documented public key source. Internet is used to GET those
+   files only. The key text is parsed, never executed.
+4. Choose the desired source by mission/date. An autosave may be selected as
+   a source, but the destination must be an existing manual PC slot. The tool
+   rechecks the original source tag and exact decrypted payload; if either
+   is invalid, it stops. Select another verified source rather than forcing it.
+5. Choose the manual destination. The newest is the default. No PC autosave
+   is offered as a destination.
+6. A new ZIP appears next to the PC input ZIP. Extract to a separate folder
+   and read its START-HERE.txt. Close GTA and its launcher, back up the whole
+   PC save directory and Kerosene data folder, then copy ONLY the new version
+   directory into the matching existing PC manual slot. Do not overwrite
+   an existing version or touch Player or SettingsProfileSettings.
+7. Start in offline story mode, manually load the converted progress, and
+   test. Keep the backups. This tool cannot run or test GTA itself.
+
+The original PC ZIP and PS5 ZIP are not changed. All existing PC save files
+in the temporary copy are hashed and verified unchanged. The new container
+is decoded and compared to the exact PS5 decrypted story data, and the new
+manifest/Save Game Header are checked by the Save Garage engine.
+
+DEPENDENCIES (downloaded on explicit confirmation; not bundled):
+Save Garage (NotHGM), GPL v3 + NOTICE:
+https://github.com/NotHGM/save-garage/tree/ebad89a7f68daa5a670082b6d8c63e228e199aa1
+README and API docs describe experimental PC-port save support.
+Key text source (as documented by Save Garage):
+https://github.com/alfizari/GTA-6-Save-decrypt/tree/ea3b8f4b83cd50c49c253016258994c5e912d7a9
+
+No private data, save files, keys or proprietary game assets are distributed
+with the helper. Windows operation and GTA in-game loading remain untested.
