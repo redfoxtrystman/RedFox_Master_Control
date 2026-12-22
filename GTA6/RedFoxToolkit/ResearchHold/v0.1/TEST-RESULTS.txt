@@ -1,0 +1,3 @@
+PASS: one-shot limit, pre-frozen/player/vehicle safety, mission opt-in, relocated release, reuse refusal, no new-subject accumulation.
+PASS: native argument cells, managed-list length check, and density calls.
+PASS: addon source compiled with warnings as errors (Linux host, not Windows ASI).
