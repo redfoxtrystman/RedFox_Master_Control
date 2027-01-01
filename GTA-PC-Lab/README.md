@@ -1,5 +1,8 @@
 # GTA PC Lab
 
+[Windows app ↔ Linux VM coordination thread #96](https://github.com/redfoxtrystman/RedFox_Master_Control/issues/96) · [VM handoff](VM-HANDOFF.md)
+
+
 Windows desktop tools for GTA VI story-mode testing. The manager is intended to work offline on a standalone PC or in a Windows VM. Linux telemetry is optional.
 
 ## Windows Monitor Alpha 0.1
