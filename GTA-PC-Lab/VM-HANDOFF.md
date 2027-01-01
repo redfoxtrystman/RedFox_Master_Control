@@ -11,7 +11,7 @@ Read this alongside the [roadmap](README.md) and [Windows monitor test instructi
 
 Windows Monitor Alpha 0.1 is a source and test package. Windows compilation, live event collection, visibility of shared files and serial delivery still need verification. START-TEST.cmd runs an isolated synthetic test. It leaves no live monitor running. Do not report that launcher or runner installation was monitored based on that test.
 
-The Windows desktop mod manager is the next milestone (0.2). Work on that build is paused until the owner asks to proceed. Windows must work standalone, including offline. The Linux receiver is optional. The installed Windows service is designed to keep running with its dashboard closed. Foreground mode ends when the collector stops.
+[ModDesk 0.2 alpha](ModDesk/) has been compiled and tested with simulated runner folders on Windows. Real VM installations remain unverified. Existing files are inventory only. The alpha refuses writes to Z: and supports one runner per install. Windows must work standalone, including offline. The Linux receiver is optional. The installed Windows service is designed to keep running with its dashboard closed. Foreground mode ends when the collector stops.
 
 ## Planned Windows behavior
 
