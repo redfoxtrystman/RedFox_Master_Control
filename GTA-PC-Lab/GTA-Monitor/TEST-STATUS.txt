@@ -1,0 +1,2 @@
+Linux QA: JSON schema, protocol sample envelopes, local SQLite catalog import/search, alias preservation PASS.
+Windows C# compile and actual service/driver/telemetry not tested; START-TEST.cmd performs the first Windows validation.

@@ -1,0 +1,20 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"GTA-MONITOR protocol v1 Windows event",
+  "type":"object",
+  "required":["protocol","version","event_id","session_id","sequence","timestamp_utc","source","category","event_type","severity","process","details","mode"],
+  "additionalProperties":true,
+  "properties":{
+    "protocol":{"const":"GTA-MONITOR"},"version":{"const":1},
+    "event_id":{"type":"string","format":"uuid"},
+    "session_id":{"type":"string","format":"uuid"},
+    "sequence":{"type":"integer","minimum":1},
+    "timestamp_utc":{"type":"string","format":"date-time","pattern":"Z$"},
+    "source":{"const":"windows"},
+    "category":{"enum":["heartbeat","health","process","network","dns","filesystem","registry","persistence","security","performance","integrity","session","alert","crash"]},
+    "event_type":{"type":"string","minLength":1},
+    "severity":{"enum":["info","low","medium","high","critical"]},
+    "process":{"type":"object","required":["name","pid","parent_pid","process_guid","path","sha256","publisher"],"properties":{"name":{"type":["string","null"]},"pid":{"type":["integer","null"]},"parent_pid":{"type":["integer","null"]},"process_guid":{"type":["string","null"]},"path":{"type":["string","null"]},"sha256":{"type":["string","null"],"pattern":"^[a-fA-F0-9]{64}$"},"publisher":{"type":["string","null"]}}},
+    "details":{"type":"object"},"mode":{"enum":["testing","gaming","editing","idle","full_scan"]}
+  }
+}
